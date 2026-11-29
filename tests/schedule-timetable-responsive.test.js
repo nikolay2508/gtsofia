@@ -96,6 +96,21 @@ assert.match(
   /\.schedule-timetable-mobile \.schedule-minute\s*\{[^}]*width:\s*auto;/s,
   'Mobile minute buttons should use their natural width rather than boxed full-width cells.'
 );
+assert.match(
+  css,
+  /\.schedule-timetable-mobile \.schedule-minute-list\s*\{[^}]*flex-wrap:\s*nowrap;/s,
+  'Minutes for each hour should stay on a single horizontal row on mobile.'
+);
+assert.match(
+  css,
+  /\.schedule-timetable-mobile \.schedule-minute-list\s*\{[^}]*overflow-x:\s*auto;/s,
+  'The mobile minute row should scroll horizontally when it exceeds the available width.'
+);
+assert.match(
+  css,
+  /\.schedule-timetable-mobile\s*\{[^}]*table-layout:\s*fixed;/s,
+  'The mobile timetable should keep the minute column constrained to the viewport.'
+);
 
 assert.match(
   mobileTable,
