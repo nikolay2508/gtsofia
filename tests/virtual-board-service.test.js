@@ -202,6 +202,49 @@ assert.ok(
   'the opposite direction should still receive timetable fallback when it has no realtime data'
 );
 
+// Two different vehicles can legitimately have the same realtime countdown.
+// This case used to lose one vehicle because mergeRoutes deduplicated by the
+// calculated timestamp (both details[].t values are zero).
+const simultaneousRealtimeBoard = service.buildBoard([{
+  type: 1,
+  name: '11',
+  route_name: 'Начало - OSM край',
+  details: [{ t: 0 }, { t: 0 }]
+}], '0100', now);
+const simultaneousRealtimeRoute = simultaneousRealtimeBoard.routes.find(
+  route => route.route_id === 'BUS11' && route.realtime
+);
+assert.ok(simultaneousRealtimeRoute, 'the simultaneous realtime courses should resolve to the visible line row');
+assert.equal(
+  simultaneousRealtimeRoute.times.length,
+  2,
+  'two distinct ЦГМ details with t=0 must remain two arrivals even when direction matching fans out'
+);
+assert.deepEqual(
+  simultaneousRealtimeRoute.times.map(time => Math.round(time.timestamp)),
+  [epoch('08:00:00'), epoch('08:00:00')],
+  'both simultaneous courses should retain their identical arrival timestamp'
+);
+assert.ok(
+  simultaneousRealtimeRoute.times.every(time => !Object.hasOwn(time, 'sourceKey')),
+  'internal source identities must not leak into the public board response'
+);
+
+// The same rule applies when ЦГМ returns one vehicle per row rather than
+// multiple vehicles inside a single row's details array.
+const simultaneousRowsBoard = service.buildBoard([
+  { type: 1, name: '11', route_name: 'Начало - OSM край', details: [{ t: 0 }] },
+  { type: 1, name: '11', route_name: 'Начало - OSM край', details: [{ t: 0 }] }
+], '0100', now);
+const simultaneousRowsRoute = simultaneousRowsBoard.routes.find(
+  route => route.route_id === 'BUS11' && route.realtime
+);
+assert.equal(
+  simultaneousRowsRoute.times.length,
+  2,
+  'separate ЦГМ rows with the same line, destination and countdown must remain separate arrivals'
+);
+
 // Exact CGM identifiers take priority over ambiguous route_name text. This
 // fixture deliberately makes D1 and D2 share the same route-name destination;
 // route_ext_id -> shape_id plus last_stop must still select only D2.
@@ -234,6 +277,25 @@ assert.equal(fallbackBusRows.length, 2, 'full and scheduled short-turn journeys 
 assert.ok(fallbackBusRows.some(route => route.terminal_stop_id === '0102' && route.destination === 'OSM край'));
 assert.ok(fallbackBusRows.some(route => route.terminal_stop_id === '0101' && route.destination === 'Междинна спирка'));
 assert.ok(fallbackBusRows.every(route => route.times[0].scheduled === true));
+
+// Keep static/timetable deduplication unchanged: duplicate schedule records
+// with the same terminal and timestamp should still appear only once.
+const duplicatedSchedules = JSON.parse(JSON.stringify(fixture.schedules));
+const duplicateFullTrip = duplicatedSchedules.BUS11.D1.weekday[0];
+duplicatedSchedules.BUS11.D1.weekday.push({
+  ...duplicateFullTrip,
+  original_trip_id: `${duplicateFullTrip.original_trip_id}-DUPLICATE`
+});
+const duplicateStaticService = createDataContext({ ...fixture, schedules: duplicatedSchedules });
+const duplicateStaticBoard = duplicateStaticService.buildBoard([], '0100', now);
+const deduplicatedStaticRoute = duplicateStaticBoard.routes.find(
+  route => route.route_id === 'BUS11' && route.direction_key === 'D1' && route.terminal_stop_id === '0102'
+);
+assert.equal(
+  deduplicatedStaticRoute.times.length,
+  1,
+  'identical static timetable timestamps should continue to be deduplicated'
+);
 
 // A timetable course must not be listed at its own actual terminal. This
 // includes short-turn courses whose final populated stop_time is intermediate

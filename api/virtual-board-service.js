@@ -518,12 +518,13 @@ function createDataContext(data = {}) {
     const nowTimestamp = now.getTime() / 1000;
     const result = [];
 
-    for (const apiRow of apiRows) {
+    for (let apiRowIndex = 0; apiRowIndex < apiRows.length; apiRowIndex += 1) {
+      const apiRow = apiRows[apiRowIndex];
       if (!apiRow || typeof apiRow !== 'object') continue;
       const details = Array.isArray(apiRow.details) ? apiRow.details : [];
       if (!details.length) continue;
 
-      const apiTimes = details.map(item => {
+      const apiTimes = details.map((item, detailIndex) => {
         const minutes = Number(item?.t);
         if (!Number.isFinite(minutes) || minutes < 0) return null;
 
@@ -534,7 +535,12 @@ function createDataContext(data = {}) {
           timestamp,
           delay: null,
           scheduled: false,
-          source: 'realtime'
+          source: 'realtime',
+          // Direction resolution can fan one ЦГМ row out to several GTFS
+          // patterns with the same visible destination. Keep the source
+          // identity so mergeRoutes can collapse that fan-out without
+          // collapsing two different vehicles whose t values are identical.
+          sourceKey: `${apiRowIndex}:${detailIndex}`
         };
       }).filter(Boolean);
       if (!apiTimes.length) continue;
@@ -685,17 +691,37 @@ function createDataContext(data = {}) {
 
     return [...grouped.values()]
       .map(route => {
-        const seen = new Set();
+        const seenRealtimeSources = new Set();
+        const seenStaticTimestamps = new Set();
         const times = (route.times || [])
           .filter(time => time?.timestamp !== null && time?.timestamp !== undefined && Number.isFinite(Number(time.timestamp)))
           .sort((a, b) => Number(a.timestamp) - Number(b.timestamp))
           .filter(time => {
             const timestamp = Number(time.timestamp);
-            if (seen.has(timestamp)) return false;
-            seen.add(timestamp);
+
+            if (time?.source === 'realtime') {
+              // The same ЦГМ detail may be attached to multiple matching GTFS
+              // directions before those directions are merged into one row.
+              // Deduplicate that exact source detail, not its timestamp:
+              // separate vehicles can legitimately both report t = 0.
+              if (time.sourceKey == null) return true;
+              if (seenRealtimeSources.has(time.sourceKey)) return false;
+              seenRealtimeSources.add(time.sourceKey);
+              return true;
+            }
+
+            // Keep the existing timetable behavior: identical static arrival
+            // timestamps in equivalent visible rows are still deduplicated.
+            if (seenStaticTimestamps.has(timestamp)) return false;
+            seenStaticTimestamps.add(timestamp);
             return true;
           })
-          .slice(0, MAX_ARRIVALS_PER_LINE);
+          .slice(0, MAX_ARRIVALS_PER_LINE)
+          .map(time => {
+            if (time?.sourceKey == null) return time;
+            const { sourceKey, ...publicTime } = time;
+            return publicTime;
+          });
         return { ...route, times };
       })
       .filter(route => route.times.length)
