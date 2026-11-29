@@ -876,10 +876,12 @@ function renderTimetable(courses) {
       .join("");
 
   /*
-   * Мобилният изглед обръща таблицата:
+   * Мобилният изглед транспонира таблицата:
    * часовете са вертикално в първата колона,
-   * а минутите за съответния час са подредени
-   * хоризонтално в съседната колона.
+   * а минутите за съответния час са хоризонтално
+   * вдясно. Използваме същите класове и бутони
+   * като в десктоп таблицата, за да запазим
+   * еднакъв визуален стил и поведение.
    */
   const mobileRows =
     hours
@@ -893,18 +895,14 @@ function renderTimetable(courses) {
               b.minute
           );
 
-        const minuteButtons = entries.length
-          ? entries
-              .map(renderMinuteButton)
-              .join("")
-          : '<span class="schedule-mobile-no-minutes">—</span>';
-
         return `
           <tr>
             <th scope="row">${String(hour).padStart(2, "0")}</th>
             <td>
-              <div class="schedule-mobile-minute-list">
-                ${minuteButtons}
+              <div class="schedule-minute-list">
+                ${entries
+                  .map(renderMinuteButton)
+                  .join("")}
               </div>
             </td>
           </tr>`;
@@ -927,12 +925,6 @@ function renderTimetable(courses) {
     </table>
 
     <table class="schedule-timetable schedule-timetable-mobile">
-      <thead>
-        <tr>
-          <th scope="col">Час</th>
-          <th scope="col">Минути</th>
-        </tr>
-      </thead>
       <tbody>
         ${mobileRows}
       </tbody>

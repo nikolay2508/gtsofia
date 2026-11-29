@@ -53,6 +53,10 @@ vm.runInContext(`
 `, context);
 
 const html = timetableContainer.innerHTML;
+const css = fs.readFileSync(
+  path.join(__dirname, '../assets/css/style.css'),
+  'utf8'
+);
 
 assert.match(
   html,
@@ -69,14 +73,34 @@ const mobileTable = html.split('schedule-timetable-mobile')[1];
 const mobileRows = mobileTable.match(/<tr>/g) || [];
 assert.equal(
   mobileRows.length,
-  25,
-  'The mobile timetable should contain one header row plus 24 hour rows.'
+  24,
+  'The mobile timetable should contain exactly 24 hour rows and no extra header row.'
+);
+assert.doesNotMatch(
+  mobileTable,
+  /<thead|Час|Минути/,
+  'The mobile timetable should not add labels that are absent from the desktop timetable.'
+);
+assert.doesNotMatch(
+  mobileTable,
+  /schedule-mobile-minute-list|schedule-mobile-no-minutes/,
+  'The mobile timetable should reuse the desktop timetable classes.'
+);
+assert.match(
+  css,
+  /\.schedule-timetable-mobile \.schedule-minute-list\s*\{[^}]*flex-direction:\s*row;/s,
+  'The shared desktop minute list should be arranged horizontally on mobile.'
+);
+assert.match(
+  css,
+  /\.schedule-timetable-mobile \.schedule-minute\s*\{[^}]*width:\s*auto;/s,
+  'Mobile minute buttons should use their natural width rather than boxed full-width cells.'
 );
 
 assert.match(
   mobileTable,
-  /<th scope="row">01<\/th>[\s\S]*?>\s*05\s*<\/button>[\s\S]*?>\s*15\s*<\/button>/,
-  'Minutes for the same hour should appear beside that hour in the mobile layout.'
+  /<th scope="row">01<\/th>[\s\S]*?<div class="schedule-minute-list">[\s\S]*?>\s*05\s*<\/button>[\s\S]*?>\s*15\s*<\/button>/,
+  'Minutes for the same hour should appear beside that hour using the shared desktop minute-list class.'
 );
 assert.match(
   mobileTable,
