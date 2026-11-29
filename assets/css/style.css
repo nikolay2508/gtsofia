@@ -1482,7 +1482,7 @@ RESPONSIVE
     display: table;
     width: 100%;
     min-width: 0;
-    table-layout: auto;
+    table-layout: fixed;
   }
 
   .schedule-timetable-mobile td {
@@ -1504,11 +1504,16 @@ RESPONSIVE
 
   /* Same minute buttons as desktop, arranged horizontally on mobile. */
   .schedule-timetable-mobile .schedule-minute-list {
+    width: 100%;
+    min-width: 0;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-start;
     gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
   }
 
   .schedule-timetable-mobile .schedule-minute {
