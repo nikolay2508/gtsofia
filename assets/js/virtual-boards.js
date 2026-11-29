@@ -162,7 +162,7 @@
     return (
       `<span class="schedule-summary-arrow direction-arrow"`
       + ` aria-hidden="true">`
-      + `<img src="assets/icons/destinationarrow.svg" alt="">`
+      + `<img src="assets/icons/destinationarrow.svg?v=2" alt="">`
       + `</span>`
       + `<strong class="schedule-summary-destination vb-destination">`
       + `${escapeHtml(destination || "—")}`
@@ -235,7 +235,7 @@
       );
 
     const indicator = arrival?.scheduled
-      ? '<img class="vb-arrival-calendar" src="assets/icons/calendar.svg" alt="" aria-hidden="true" title="По разписание">'
+      ? '<img class="vb-arrival-calendar" src="assets/icons/calendar.svg?v=2" alt="" aria-hidden="true" title="По разписание">'
       : (showLive
         ? '<span class="vb-arrival-live" aria-hidden="true" title="В реално време"></span>'
         : "");

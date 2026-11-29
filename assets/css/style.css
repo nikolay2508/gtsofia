@@ -610,9 +610,9 @@ SCHEDULES PAGE
 }
 
 .direction-arrow {
-  width: 13px;
+  width: 16px;
   height: auto;
-  flex: 0 0 13px;
+  flex: 0 0 16px;
   opacity: 0.7;
 }
 
@@ -660,6 +660,24 @@ SCHEDULES PAGE
   min-width: 720px;
   border-collapse: collapse;
   table-layout: fixed;
+}
+
+.schedule-timetable-mobile {
+  display: none;
+  min-width: 0;
+  table-layout: auto;
+}
+
+.schedule-mobile-minute-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.schedule-mobile-no-minutes {
+  color: #9ca3af;
+  padding: 5px 4px;
 }
 
 .schedule-timetable th {
@@ -1182,9 +1200,9 @@ VIRTUAL BOARDS
 }
 
 .vb-direction-arrow {
-  width: 13px;
+  width: 16px;
   height: auto;
-  flex: 0 0 13px;
+  flex: 0 0 16px;
   opacity: .7;
   align-self: center;
   display: block;
@@ -1458,6 +1476,56 @@ RESPONSIVE
 
   .virtual-board-panel {
     min-height: 520px;
+  }
+}
+
+@media (max-width: 700px) {
+  .schedule-timetable-desktop {
+    display: none;
+  }
+
+  .schedule-timetable-mobile {
+    display: table;
+    width: 100%;
+    min-width: 0;
+    table-layout: auto;
+  }
+
+  .schedule-timetable-mobile th,
+  .schedule-timetable-mobile td {
+    padding: 8px 10px;
+    border-right: 1px solid #eef0f2;
+    border-bottom: 1px solid #eef0f2;
+  }
+
+  .schedule-timetable-mobile thead th {
+    background: #f3f4f6;
+    border-bottom-color: #d1d5db;
+  }
+
+  .schedule-timetable-mobile tbody th {
+    width: 58px;
+    min-width: 58px;
+    background: #f8f9fa;
+    text-align: center;
+    vertical-align: middle;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .schedule-timetable-mobile tbody td {
+    vertical-align: middle;
+  }
+
+  .schedule-mobile-minute-list .schedule-minute {
+    width: auto;
+    min-width: 38px;
+    margin: 0;
+    padding: 6px 7px;
+    border: 1px solid #e5e7eb;
+    border-radius: 7px;
+    background: #f9fafb;
+    line-height: 1;
+    white-space: nowrap;
   }
 }
 

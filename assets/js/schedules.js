@@ -690,7 +690,7 @@ function renderSummary(courses) {
 
         <img
           class="direction-arrow"
-          src="assets/icons/destinationarrow.svg"
+          src="assets/icons/destinationarrow.svg?v=2"
           alt=""
         />
 
@@ -809,6 +809,42 @@ function renderTimetable(courses) {
       (index + 1) % 24
   );
 
+  function renderMinuteButton(entry) {
+    const label =
+      String(
+        entry.minute
+      ).padStart(
+        2,
+        "0"
+      );
+
+    const partialStyle =
+      getCourseMinuteStyle(
+        entry.course
+      );
+
+    /*
+     * Не използваме trip_id за намиране на курса,
+     * защото няколко курса могат да имат един и същ
+     * trip_id след обработката. Вместо това записваме
+     * реалния индекс на конкретния course object.
+     */
+    const courseIndex =
+      courses.indexOf(
+        entry.course
+      );
+
+    return `
+      <button
+        class="schedule-minute"
+        type="button"
+        data-course-index="${courseIndex}"
+        style="${partialStyle}"
+      >
+        ${label}
+      </button>`;
+  }
+
   const header =
     hours
       .map(
@@ -833,54 +869,51 @@ function renderTimetable(courses) {
           <td>
             <div class="schedule-minute-list">
               ${entries
-                .map(entry => {
-                  const label =
-                    String(
-                      entry.minute
-                    ).padStart(
-                      2,
-                      "0"
-                    );
-
-                  const partialStyle =
-                    getCourseMinuteStyle(
-                      entry.course
-                    );
-
-                  /*
-                   * КЛЮЧОВАТА ПРОМЯНА:
-                   *
-                   * Не използваме trip_id за намиране
-                   * на курса, защото няколко курса могат
-                   * да имат един и същ trip_id след
-                   * обработката.
-                   *
-                   * Вместо това записваме реалния индекс
-                   * на конкретния course object в courses.
-                   */
-                  const courseIndex =
-                    courses.indexOf(
-                      entry.course
-                    );
-
-                  return `
-                    <button
-                      class="schedule-minute"
-                      type="button"
-                      data-course-index="${courseIndex}"
-                      style="${partialStyle}"
-                    >
-                      ${label}
-                    </button>`;
-                })
+                .map(renderMinuteButton)
                 .join("")}
             </div>
           </td>`;
       })
       .join("");
 
+  /*
+   * Мобилният изглед обръща таблицата:
+   * часовете са вертикално в първата колона,
+   * а минутите за съответния час са подредени
+   * хоризонтално в съседната колона.
+   */
+  const mobileRows =
+    hours
+      .map(hour => {
+        const entries =
+          (
+            byHour.get(hour) || []
+          ).sort(
+            (a, b) =>
+              a.minute -
+              b.minute
+          );
+
+        const minuteButtons = entries.length
+          ? entries
+              .map(renderMinuteButton)
+              .join("")
+          : '<span class="schedule-mobile-no-minutes">—</span>';
+
+        return `
+          <tr>
+            <th scope="row">${String(hour).padStart(2, "0")}</th>
+            <td>
+              <div class="schedule-mobile-minute-list">
+                ${minuteButtons}
+              </div>
+            </td>
+          </tr>`;
+      })
+      .join("");
+
   container.innerHTML = `
-    <table class="schedule-timetable">
+    <table class="schedule-timetable schedule-timetable-desktop">
       <thead>
         <tr>
           ${header}
@@ -891,6 +924,18 @@ function renderTimetable(courses) {
         <tr>
           ${cells}
         </tr>
+      </tbody>
+    </table>
+
+    <table class="schedule-timetable schedule-timetable-mobile">
+      <thead>
+        <tr>
+          <th scope="col">Час</th>
+          <th scope="col">Минути</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${mobileRows}
       </tbody>
     </table>`;
 
