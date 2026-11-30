@@ -25,6 +25,9 @@ jobs:
       - name: Generate transport data from CGM GTFS with OSM-first stop names
         run: python Scripts/generate_transport_data.py
 
+      - name: Validate generated transport data and OSM-first names
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
       - name: Commit changes
         run: |
           git config user.name "github-actions[bot]"
