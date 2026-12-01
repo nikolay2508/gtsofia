@@ -1,5 +1,5 @@
 (() => {
-  const REFRESH_MS = 15000;
+  const REFRESH_MS = 30000;
   const SOFIA_TIME_ZONE = "Europe/Sofia";
   const SOFIA_CENTER = [42.6977, 23.3219];
 
@@ -8,6 +8,7 @@
   let refreshTimer = null;
   let countdownTimer = null;
   let refreshInFlight = false;
+  let refreshOnNextVisible = false;
   let lastExpiredPrimaryArrival = null;
   let boardRenderToken = 0;
   let stopMarkers = null;
@@ -1437,7 +1438,7 @@
     );
   }
 
-  function updateBoardCountdowns() {
+  function updateBoardCountdowns(allowExpiredRefresh = true) {
     const panel =
       boardPanel();
 
@@ -1514,6 +1515,7 @@
         !== null
       && primaryArrivalExpired
         !== lastExpiredPrimaryArrival
+      && allowExpiredRefresh
       && !refreshInFlight
     ) {
       lastExpiredPrimaryArrival =
@@ -1523,14 +1525,29 @@
     }
   }
 
-  function startTimers() {
-    clearInterval(
-      refreshTimer
-    );
+  function isPageVisible() {
+    return document.visibilityState !== "hidden";
+  }
 
-    clearInterval(
-      countdownTimer
-    );
+  function stopTimers() {
+    if (refreshTimer !== null) {
+      clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+
+    if (countdownTimer !== null) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  }
+
+  function startTimers() {
+    stopTimers();
+
+    // Background tabs should not keep polling or running countdown work.
+    if (!isPageVisible()) {
+      return;
+    }
 
     countdownTimer =
       setInterval(
@@ -1541,16 +1558,40 @@
     refreshTimer =
       setInterval(
         () => {
-          if (
-            selectedStopId
-          ) {
+          if (selectedStopId && isPageVisible()) {
             refreshSelectedBoard(true);
           }
         },
         REFRESH_MS
       );
 
-    updateBoardCountdowns();
+    // Recalculate the displayed countdown immediately, but let the
+    // visibility handler perform the single explicit refresh on resume.
+    updateBoardCountdowns(false);
+  }
+
+  function handleVisibilityChange() {
+    if (!isPageVisible()) {
+      stopTimers();
+      return;
+    }
+
+    startTimers();
+
+    if (!selectedStopId) {
+      refreshOnNextVisible = false;
+      return;
+    }
+
+    // If a request started before the tab was hidden, wait for it to settle
+    // and then fetch once more so the resumed board is always fresh.
+    if (refreshInFlight) {
+      refreshOnNextVisible = true;
+      return;
+    }
+
+    refreshOnNextVisible = false;
+    refreshSelectedBoard(true);
   }
 
   async function refreshSelectedBoard(
@@ -1559,6 +1600,7 @@
     if (
       !selectedStopId
       || refreshInFlight
+      || !isPageVisible()
     ) {
       return;
     }
@@ -1642,7 +1684,7 @@
       // Do not rebuild the complete virtual-board panel here.
       // The header, buttons and event listeners are already present.
       // Only replace the arrival list. This removes a substantial amount of
-      // synchronous DOM work from every 15-second refresh.
+      // synchronous DOM work from every 30-second refresh.
       renderBoardList(
         boardPanel(),
         data
@@ -1713,6 +1755,15 @@
         )
           ? Number(primaryArrival)
           : null;
+
+      if (
+        refreshOnNextVisible
+        && isPageVisible()
+        && selectedStopId
+      ) {
+        refreshOnNextVisible = false;
+        refreshSelectedBoard(true);
+      }
     }
   }
 
@@ -1784,6 +1835,11 @@
   }
 
   document.addEventListener(
+    "visibilitychange",
+    handleVisibilityChange
+  );
+
+  document.addEventListener(
     "DOMContentLoaded",
     initializeVirtualBoards
   );
@@ -1791,6 +1847,10 @@
   // Small test seam; production pages do not use this object.
   globalThis.__gtsofiaVirtualBoardTestInternals = {
     formatArrivalCountdown,
-    countdownHtml
+    countdownHtml,
+    refreshIntervalMs: REFRESH_MS,
+    startTimers,
+    stopTimers,
+    handleVisibilityChange
   };
 })();
