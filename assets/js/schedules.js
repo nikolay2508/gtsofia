@@ -220,13 +220,19 @@ function closeLineDropdown() {
     );
 }
 
-function selectScheduleLine(line) {
+function selectScheduleLine(line, options = {}) {
   selectedScheduleLine =
     line;
 
-  selectedDirectionKey =
-    line.directions?.[0]?.key
-      || "A";
+  const availableDirections = Array.isArray(line.directions)
+    ? line.directions
+    : [];
+  const requestedDirectionKey = String(options.directionKey || "");
+  selectedDirectionKey = availableDirections.some(
+    direction => direction.key === requestedDirectionKey
+  )
+    ? requestedDirectionKey
+    : (availableDirections[0]?.key || "A");
 
   selectedStopIndex = 0;
   selectedCourse = null;
@@ -272,6 +278,20 @@ function selectScheduleLine(line) {
   );
 
   renderDirections();
+
+  const requestedStopId = String(options.stopId || "").trim();
+  if (requestedStopId) {
+    const stops = getSelectedDirection()?.stops || [];
+    const requestedIndex = stops.findIndex(stop =>
+      [stop?.stop_id, stop?.stop_code, stop?.stopId, stop?.stopCode]
+        .some(value => String(value ?? "").trim() === requestedStopId)
+    );
+    if (requestedIndex >= 0) {
+      selectedStopIndex = requestedIndex;
+      document.getElementById("stopSelect").value = String(requestedIndex);
+    }
+  }
+
   renderSchedule();
 }
 
@@ -451,6 +471,47 @@ select.innerHTML =
         selectedStopIndex
       );
   }
+
+  const openBoardButton = document.getElementById("openVirtualBoardButton");
+  if (openBoardButton) {
+    const selectedStop = stops[selectedStopIndex];
+    const stopId = selectedStop?.stop_id || selectedStop?.stop_code || "";
+    openBoardButton.disabled = !selectedScheduleLine || !getSelectedDirection() || !stopId;
+  }
+}
+
+function openPopupWindow(url, width = 1180, height = 820) {
+  const left = Math.max(0, Math.round((window.screen.availWidth - width) / 2));
+  const top = Math.max(0, Math.round((window.screen.availHeight - height) / 2));
+  return window.open(
+    url,
+    "_blank",
+    `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+  );
+}
+
+function openSelectedStopVirtualBoard() {
+  const direction = getSelectedDirection();
+  const stop = direction?.stops?.[selectedStopIndex];
+  const stopId = stop?.stop_id || stop?.stop_code || "";
+  if (!selectedScheduleLine || !direction || !stopId) return;
+
+  const params = new URLSearchParams({ stop: String(stopId) });
+  openPopupWindow(`virtual-boards.html?${params.toString()}`, 1400, 900);
+}
+
+function applyScheduleUrlSelection() {
+  const params = new URLSearchParams(window.location.search);
+  const routeId = String(params.get("route") || "").trim();
+  if (!routeId) return;
+
+  const line = scheduleLines.find(item => String(item.id) === routeId);
+  if (!line) return;
+
+  selectScheduleLine(line, {
+    directionKey: params.get("direction") || "",
+    stopId: params.get("stop") || ""
+  });
 }
 
 function getCourses() {
@@ -1121,6 +1182,7 @@ async function initializeSchedules() {
       });
 
     renderLineDropdown();
+    applyScheduleUrlSelection();
 
   } catch (error) {
     console.error(error);
@@ -1136,6 +1198,10 @@ async function initializeSchedules() {
 document.addEventListener(
   "DOMContentLoaded",
   () => {
+
+    document
+      .getElementById("openVirtualBoardButton")
+      .addEventListener("click", openSelectedStopVirtualBoard);
 
     document
       .getElementById(

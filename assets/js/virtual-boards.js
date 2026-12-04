@@ -1,15 +1,11 @@
 (() => {
-  const REFRESH_MS = 30000;
   const SOFIA_TIME_ZONE = "Europe/Sofia";
   const SOFIA_CENTER = [42.6977, 23.3219];
 
   let map = null;
   let selectedStopId = null;
-  let refreshTimer = null;
   let countdownTimer = null;
   let refreshInFlight = false;
-  let refreshOnNextVisible = false;
-  let lastExpiredPrimaryArrival = null;
   let boardRenderToken = 0;
   let stopMarkers = null;
   let selectedStopMarker = null;
@@ -378,7 +374,7 @@
 
     button.onclick =
       () =>
-        refreshSelectedBoard(true);
+        refreshSelectedBoard();
   }
 
   function renderBoardList(
@@ -463,8 +459,13 @@
               )
               .join("");
 
+          const routeId = String(row.route_id || row.routeId || meta.id || "");
+          const directionKey = String(row.direction_key || row.directionKey || "");
+          const canOpenSchedule = Boolean(routeId && directionKey && selectedStopId);
+
           return `
-            <article class="vb-row">
+            <article class="vb-row${canOpenSchedule ? " vb-row-clickable" : ""}"
+              ${canOpenSchedule ? `role="button" tabindex="0" data-route-id="${escapeHtml(routeId)}" data-direction-key="${escapeHtml(directionKey)}" aria-label="Отвори разписанието на линия ${escapeHtml(meta.number)}"` : ""}>
               <div class="schedule-summary-route-row vb-route-row">
                 ${lineIdentityHtml(meta)}
                 ${destinationHtml(
@@ -492,6 +493,33 @@
           `;
         }
       ).join("");
+
+    list.querySelectorAll(".vb-row-clickable").forEach(row => {
+      const openSchedule = () => {
+        const params = new URLSearchParams({
+          route: row.dataset.routeId,
+          direction: row.dataset.directionKey,
+          stop: selectedStopId
+        });
+        const width = 1180;
+        const height = 820;
+        const left = Math.max(0, Math.round((window.screen.availWidth - width) / 2));
+        const top = Math.max(0, Math.round((window.screen.availHeight - height) / 2));
+        window.open(
+          `schedules.html?${params.toString()}`,
+          "_blank",
+          `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+        );
+      };
+
+      row.addEventListener("click", openSchedule);
+      row.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openSchedule();
+        }
+      });
+    });
   }
 
   async function renderStopBoard(
@@ -562,9 +590,6 @@
           ++boardRenderToken;
 
           selectedStopId =
-            null;
-
-          lastExpiredPrimaryArrival =
             null;
 
           if (selectedStopMarker) {
@@ -1438,169 +1463,43 @@
     );
   }
 
-  function updateBoardCountdowns(allowExpiredRefresh = true) {
-    const panel =
-      boardPanel();
+  function updateBoardCountdowns() {
+    const panel = boardPanel();
+    if (!panel || !selectedStopId) return;
 
-    if (
-      !panel
-      || !selectedStopId
-    ) {
-      return;
-    }
+    const nowSeconds = Date.now() / 1000;
+    panel.querySelectorAll("[data-arrival-timestamp]").forEach(element => {
+      const timestamp = Number(element.dataset.arrivalTimestamp);
+      if (!Number.isFinite(timestamp)) return;
 
-    const nowSeconds =
-      Date.now() / 1000;
+      const countdown = formatArrivalCountdown(timestamp, nowSeconds);
+      if (element.classList.contains("vb-arrival-minutes")) {
+        element.textContent = countdown;
+        return;
+      }
 
-    let primaryArrivalExpired =
-      null;
-
-    panel
-      .querySelectorAll(
-        "[data-arrival-timestamp]"
-      )
-      .forEach(
-        element => {
-          const timestamp =
-            Number(
-              element.dataset
-                .arrivalTimestamp
-            );
-
-          if (
-            !Number.isFinite(
-              timestamp
-            )
-          ) {
-            return;
-          }
-
-          const countdown =
-            formatArrivalCountdown(
-              timestamp,
-              nowSeconds
-            );
-
-          if (
-            element.classList.contains(
-              "vb-arrival-minutes"
-            )
-          ) {
-            element.textContent =
-              countdown;
-
-            if (
-              timestamp
-              <= nowSeconds
-            ) {
-              primaryArrivalExpired =
-                timestamp;
-            }
-
-            return;
-          }
-
-          element.dataset.tooltip =
-            countdown;
-
-          element.setAttribute(
-            "aria-label",
-            countdown
-          );
-        }
-      );
-
-    if (
-      primaryArrivalExpired
-        !== null
-      && primaryArrivalExpired
-        !== lastExpiredPrimaryArrival
-      && allowExpiredRefresh
-      && !refreshInFlight
-    ) {
-      lastExpiredPrimaryArrival =
-        primaryArrivalExpired;
-
-      refreshSelectedBoard(true);
-    }
+      element.dataset.tooltip = countdown;
+      element.setAttribute("aria-label", countdown);
+    });
   }
 
-  function isPageVisible() {
-    return document.visibilityState !== "hidden";
-  }
-
-  function stopTimers() {
-    if (refreshTimer !== null) {
-      clearInterval(refreshTimer);
-      refreshTimer = null;
-    }
-
+  function stopCountdownTimer() {
     if (countdownTimer !== null) {
       clearInterval(countdownTimer);
       countdownTimer = null;
     }
   }
 
-  function startTimers() {
-    stopTimers();
-
-    // Background tabs should not keep polling or running countdown work.
-    if (!isPageVisible()) {
-      return;
-    }
-
-    countdownTimer =
-      setInterval(
-        updateBoardCountdowns,
-        1000
-      );
-
-    refreshTimer =
-      setInterval(
-        () => {
-          if (selectedStopId && isPageVisible()) {
-            refreshSelectedBoard(true);
-          }
-        },
-        REFRESH_MS
-      );
-
-    // Recalculate the displayed countdown immediately, but let the
-    // visibility handler perform the single explicit refresh on resume.
-    updateBoardCountdowns(false);
+  function startCountdownTimer() {
+    stopCountdownTimer();
+    countdownTimer = setInterval(updateBoardCountdowns, 1000);
+    updateBoardCountdowns();
   }
 
-  function handleVisibilityChange() {
-    if (!isPageVisible()) {
-      stopTimers();
-      return;
-    }
-
-    startTimers();
-
-    if (!selectedStopId) {
-      refreshOnNextVisible = false;
-      return;
-    }
-
-    // If a request started before the tab was hidden, wait for it to settle
-    // and then fetch once more so the resumed board is always fresh.
-    if (refreshInFlight) {
-      refreshOnNextVisible = true;
-      return;
-    }
-
-    refreshOnNextVisible = false;
-    refreshSelectedBoard(true);
-  }
-
-  async function refreshSelectedBoard(
-    force = false
-  ) {
+  async function refreshSelectedBoard() {
     if (
       !selectedStopId
       || refreshInFlight
-      || !isPageVisible()
     ) {
       return;
     }
@@ -1654,37 +1553,8 @@
         return;
       }
 
-      const displayedPrimaryArrival =
-        Number(
-          boardPanel()
-            ?.querySelector(
-              ".vb-arrival-minutes"
-            )
-            ?.dataset
-              .arrivalTimestamp
-        );
-
-      if (
-        !force
-        && Number.isFinite(
-          displayedPrimaryArrival
-        )
-        && displayedPrimaryArrival
-          <= Date.now() / 1000
-      ) {
-        lastExpiredPrimaryArrival =
-          displayedPrimaryArrival;
-
-        updateBoardCountdowns();
-
-        return;
-      }
-
-      // IMPORTANT:
-      // Do not rebuild the complete virtual-board panel here.
-      // The header, buttons and event listeners are already present.
-      // Only replace the arrival list. This removes a substantial amount of
-      // synchronous DOM work from every 30-second refresh.
+      // Keep the existing panel controls in place and replace only the list
+      // after the user explicitly requests a manual refresh.
       renderBoardList(
         boardPanel(),
         data
@@ -1741,29 +1611,6 @@
         }
       }
 
-      const primaryArrival =
-        boardPanel()
-          ?.querySelector(
-            ".vb-arrival-minutes"
-          )
-          ?.dataset
-            .arrivalTimestamp;
-
-      lastExpiredPrimaryArrival =
-        Number.isFinite(
-          Number(primaryArrival)
-        )
-          ? Number(primaryArrival)
-          : null;
-
-      if (
-        refreshOnNextVisible
-        && isPageVisible()
-        && selectedStopId
-      ) {
-        refreshOnNextVisible = false;
-        refreshSelectedBoard(true);
-      }
     }
   }
 
@@ -1810,7 +1657,7 @@
         }
       }
 
-      startTimers();
+      startCountdownTimer();
     } catch (error) {
       console.error(
         "Неуспешно зареждане на GTFS за виртуалните табла:",
@@ -1835,11 +1682,6 @@
   }
 
   document.addEventListener(
-    "visibilitychange",
-    handleVisibilityChange
-  );
-
-  document.addEventListener(
     "DOMContentLoaded",
     initializeVirtualBoards
   );
@@ -1848,9 +1690,7 @@
   globalThis.__gtsofiaVirtualBoardTestInternals = {
     formatArrivalCountdown,
     countdownHtml,
-    refreshIntervalMs: REFRESH_MS,
-    startTimers,
-    stopTimers,
-    handleVisibilityChange
+    startCountdownTimer,
+    stopCountdownTimer
   };
 })();

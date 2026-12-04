@@ -478,4 +478,42 @@ assert.ok(metroBoard.routes.some(route => route.route_id === 'METRO1' && route.s
 assert.ok(metroBoard.routes.every(route => !route.realtime));
 assert.equal(metroBoard.realtime_status, 'not_applicable');
 
+// Future arrivals are no longer truncated to a fixed four-hour realtime window.
+const farFutureRealtimeBoard = service.buildBoard([{
+  type: 1,
+  name: '11',
+  route_name: 'Начало - OSM край',
+  details: [{ t: 300 }]
+}], '0100', now);
+const farFutureRealtimeRoute = farFutureRealtimeBoard.routes.find(
+  route => route.route_id === 'BUS11' && route.realtime
+);
+assert.ok(farFutureRealtimeRoute, 'realtime arrivals beyond four hours should remain visible');
+assert.equal(
+  Math.round(farFutureRealtimeRoute.times[0].timestamp),
+  epoch('13:00:00'),
+  'a realtime arrival five hours ahead should retain its timestamp'
+);
+
+// Static timetable arrivals are likewise no longer truncated to two hours.
+const farFutureScheduleFixture = structuredClone(fixture);
+farFutureScheduleFixture.schedules.BUS11.D1.weekday = [{
+  original_trip_id: 'BUS11-FAR-FUTURE',
+  service_id: 'SERVICE',
+  start_time: '13:00:00',
+  times: ['13:00:00', '13:05:00', '13:10:00']
+}];
+farFutureScheduleFixture.schedules.BUS11.D3.weekday = [];
+const farFutureScheduleBoard = createDataContext(farFutureScheduleFixture).buildBoard([], '0100', now);
+const farFutureScheduledRoute = farFutureScheduleBoard.routes.find(
+  route => route.route_id === 'BUS11' && route.direction_key === 'D1' && route.scheduled
+);
+assert.ok(farFutureScheduledRoute, 'scheduled arrivals beyond two hours should remain visible');
+assert.equal(
+  Math.round(farFutureScheduledRoute.times[0].timestamp),
+  epoch('13:00:00'),
+  'a scheduled arrival five hours ahead should retain its timestamp'
+);
+
+
 console.log('virtual-board-service: CGM realtime + GTFS fallback tests passed');

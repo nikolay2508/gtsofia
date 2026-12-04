@@ -56,6 +56,51 @@ NAVBAR
   text-decoration: none;
 }
 
+.nav-logo-initial {
+  position: relative;
+  display: inline-block;
+}
+
+.nav-logo-hat {
+  position: absolute;
+  width: 21px;
+  height: 14px;
+  left: -2px;
+  top: -10px;
+  transform: rotate(-23deg);
+  pointer-events: none;
+}
+
+.nav-logo-hat::before {
+  content: "";
+  position: absolute;
+  inset: 1px 2px 3px 1px;
+  background: #c62828;
+  clip-path: polygon(0 100%, 20% 39%, 100% 0, 80% 100%);
+  border-radius: 6px 6px 1px 1px;
+}
+
+.nav-logo-hat::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 1px;
+  width: 19px;
+  height: 4px;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.nav-logo-hat-pom {
+  position: absolute;
+  right: 0;
+  top: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+}
+
 .navbar nav {
   display: flex;
   gap: 10px;
@@ -526,6 +571,34 @@ SCHEDULES PAGE
 
 .schedule-placeholder {
   color: #6b7280;
+}
+
+.schedule-controls-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.schedule-board-button {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 11px;
+  background: #111827;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .2s ease, opacity .2s ease;
+}
+
+.schedule-board-button:hover:not(:disabled) {
+  background: #374151;
+}
+
+.schedule-board-button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
 }
 
 .schedule-day-tabs {
@@ -1162,6 +1235,17 @@ VIRTUAL BOARDS
 .virtual-board-list {
   min-height: 0;
   overflow-y: auto;
+}
+
+.vb-row-clickable {
+  cursor: pointer;
+  transition: background .15s ease;
+}
+
+.vb-row-clickable:hover,
+.vb-row-clickable:focus-visible {
+  background: #f9fafb;
+  outline: none;
 }
 
 .vb-row {
