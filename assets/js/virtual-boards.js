@@ -809,14 +809,11 @@
   function selectStopOnMap(
     stop
   ) {
-    if (
-      !stop
-      || !map
-    ) {
-      return;
-    }
+    if (!stop) return;
 
-    if (selectedStopMarker) {
+    // In the in-site modal the map is intentionally omitted, but the selected
+    // stop must still render its arrivals and timetable rows.
+    if (map && selectedStopMarker) {
       selectedStopMarker.setStyle(
         {
           fillColor:
@@ -829,31 +826,14 @@
       );
     }
 
-    const lat =
-      Number(
-        stop.stop_lat
-      );
+    const lat = Number(stop.stop_lat);
+    const lon = Number(stop.stop_lon);
 
-    const lon =
-      Number(
-        stop.stop_lon
-      );
+    const marker = map
+      ? stopMarkersById.get(String(stop.stop_id))
+      : null;
 
-    if (
-      !Number.isFinite(lat)
-      || !Number.isFinite(lon)
-    ) {
-      return;
-    }
-
-    const marker =
-      stopMarkersById.get(
-        String(
-          stop.stop_id
-        )
-      );
-
-    if (marker) {
+    if (map && marker) {
       marker.setStyle(
         {
           fillColor:
@@ -872,20 +852,15 @@
         null;
     }
 
-    renderStopBoard(
-      stop
-    );
+    renderStopBoard(stop);
 
-    map.setView(
-      [lat, lon],
-      Math.max(
-        map.getZoom(),
-        15
-      ),
-      {
-        animate: true
-      }
-    );
+    if (map && Number.isFinite(lat) && Number.isFinite(lon)) {
+      map.setView(
+        [lat, lon],
+        Math.max(map.getZoom(), 15),
+        { animate: true }
+      );
+    }
   }
 
   function setupStopSearch(
@@ -1622,15 +1597,15 @@
           allStops
         );
 
-      initMap(
-        stops
-      );
+      const isModalView =
+        document.documentElement.classList.contains("site-modal-embedded");
 
-      setupStopSearch(
-        stops
-      );
+      if (!isModalView) {
+        initMap(stops);
+        setupGeolocation();
+      }
 
-      setupGeolocation();
+      setupStopSearch(stops);
 
       renderEmptyBoard();
 
