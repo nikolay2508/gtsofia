@@ -501,14 +501,9 @@
           direction: row.dataset.directionKey,
           stop: selectedStopId
         });
-        const width = 1180;
-        const height = 820;
-        const left = Math.max(0, Math.round((window.screen.availWidth - width) / 2));
-        const top = Math.max(0, Math.round((window.screen.availHeight - height) / 2));
-        window.open(
+        window.openSiteModal(
           `schedules.html?${params.toString()}`,
-          "_blank",
-          `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+          "Разписание на линия"
         );
       };
 

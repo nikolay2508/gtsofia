@@ -480,16 +480,6 @@ select.innerHTML =
   }
 }
 
-function openPopupWindow(url, width = 1180, height = 820) {
-  const left = Math.max(0, Math.round((window.screen.availWidth - width) / 2));
-  const top = Math.max(0, Math.round((window.screen.availHeight - height) / 2));
-  return window.open(
-    url,
-    "_blank",
-    `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
-  );
-}
-
 function openSelectedStopVirtualBoard() {
   const direction = getSelectedDirection();
   const stop = direction?.stops?.[selectedStopIndex];
@@ -497,7 +487,10 @@ function openSelectedStopVirtualBoard() {
   if (!selectedScheduleLine || !direction || !stopId) return;
 
   const params = new URLSearchParams({ stop: String(stopId) });
-  openPopupWindow(`virtual-boards.html?${params.toString()}`, 1400, 900);
+  window.openSiteModal(
+    `virtual-boards.html?${params.toString()}`,
+    "Виртуално табло"
+  );
 }
 
 function applyScheduleUrlSelection() {

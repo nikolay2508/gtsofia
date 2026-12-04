@@ -63,42 +63,42 @@ NAVBAR
 
 .nav-logo-hat {
   position: absolute;
-  width: 21px;
-  height: 14px;
-  left: -2px;
-  top: -10px;
-  transform: rotate(-23deg);
+  z-index: 1;
+  width: 31px;
+  height: 25px;
+  left: -3px;
+  top: -17px;
+  transform: rotate(-15deg);
+  transform-origin: 50% 85%;
   pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(17, 24, 39, 0.18));
 }
 
-.nav-logo-hat::before {
-  content: "";
-  position: absolute;
-  inset: 1px 2px 3px 1px;
-  background: #c62828;
-  clip-path: polygon(0 100%, 20% 39%, 100% 0, 80% 100%);
-  border-radius: 6px 6px 1px 1px;
+.nav-logo-hat svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
-.nav-logo-hat::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 1px;
-  width: 19px;
-  height: 4px;
-  border-radius: 5px;
-  background: #fff;
+.nav-logo-hat-cap {
+  fill: #c62828;
+  stroke: #9f1d24;
+  stroke-width: 0.7;
+  stroke-linejoin: round;
+}
+
+.nav-logo-hat-trim {
+  fill: #fff;
+  stroke: #e5e7eb;
+  stroke-width: 0.7;
+  stroke-linejoin: round;
 }
 
 .nav-logo-hat-pom {
-  position: absolute;
-  right: 0;
-  top: -1px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #fff;
+  fill: #fff;
+  stroke: #e5e7eb;
+  stroke-width: 0.7;
 }
 
 .navbar nav {
@@ -1822,5 +1822,146 @@ VIRTUAL BOARD FAVORITES
 @media (max-width: 700px) {
   .virtual-board-favorite-stop {
     padding: 12px 13px;
+  }
+}
+
+
+/* =========================
+IN-SITE MODAL WINDOWS
+========================= */
+
+.site-modal-dialog {
+  width: min(1440px, 96vw);
+  height: min(920px, 94vh);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #f3f4f6;
+  box-shadow: 0 24px 80px rgba(15, 23, 42, 0.32);
+}
+
+.site-modal-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.site-modal-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.48);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+
+.site-modal-shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.site-modal-header {
+  display: flex;
+  flex: 0 0 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 16px 0 20px;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.site-modal-title {
+  min-width: 0;
+  overflow: hidden;
+  color: #111827;
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-modal-close {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: #f3f4f6;
+  color: #374151;
+  font: inherit;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.site-modal-close:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.site-modal-frame {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: #f3f4f6;
+}
+
+body.site-modal-open {
+  overflow: hidden;
+}
+
+/* Embedded pages use the full modal viewport without repeating the navbar. */
+.site-modal-embedded body {
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.site-modal-embedded .navbar {
+  display: none;
+}
+
+.site-modal-embedded .schedule-page {
+  padding: 20px;
+}
+
+.site-modal-embedded .virtual-boards {
+  height: 100vh;
+  min-height: 0;
+  padding: 12px;
+}
+
+@media (max-width: 900px) {
+  .site-modal-dialog {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+
+  .site-modal-embedded .virtual-boards {
+    height: auto;
+    min-height: 100vh;
+    padding: 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .site-modal-header {
+    flex-basis: 48px;
+    padding: 0 10px 0 14px;
+  }
+
+  .site-modal-embedded .schedule-page {
+    padding: 12px;
   }
 }
