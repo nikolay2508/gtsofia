@@ -1,13 +1,13 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { getRouteMetadata, normalizeRouteRef } = require('../assets/js/route-metadata');
+const { getRouteMetadata, normalizeRouteRef, normalizeOverrides } = require('../assets/js/route-metadata');
 
 const routesPath = path.join(__dirname, '..', 'data', 'routes.json');
 const routes = JSON.parse(fs.readFileSync(routesPath, 'utf8'));
 const byId = new Map(routes.map(route => [route.route_id, route]));
 
-assert.equal(routes.length, 206, 'the current GTFS snapshot should contain 206 routes');
+assert.equal(routes.length, 207, 'the current GTFS snapshot should contain 207 routes');
 assert.equal(normalizeRouteRef('E186'), '186');
 assert.equal(normalizeRouteRef('Е186'), '186');
 assert.equal(normalizeRouteRef('N1'), 'N1');
@@ -89,6 +89,36 @@ assert.equal(metadata('A241').type, 'bus');
 assert.equal(metadata('A241').subtype, 'temporary');
 assert.equal(metadata('TB26').color, '#BE1E2D');
 assert.equal(metadata('TB26').icon, 'assets/icons/bus.svg');
+
+// A valid custom icon takes precedence over the icon selected automatically
+// from the overridden type. Without a custom icon, the type-based fallback
+// remains unchanged.
+const x43Custom = getRouteMetadata(byId.get('A259'), normalizeOverrides({
+  A259: {
+    type: 'trolley',
+    icon: 'assets/icons/torist-bus.svg',
+    color: '#006838',
+    textColor: '#FFFFFF'
+  }
+}));
+assert.equal(x43Custom.type, 'trolley');
+assert.equal(x43Custom.icon, 'assets/icons/torist-bus.svg');
+assert.equal(x43Custom.color, '#006838');
+assert.equal(x43Custom.textColor, '#FFFFFF');
+
+const x43AutomaticIcon = getRouteMetadata(byId.get('A259'), normalizeOverrides({
+  A259: { type: 'trolley' }
+}));
+assert.equal(x43AutomaticIcon.icon, 'assets/icons/trolley.svg');
+
+const x43InvalidCustomIcon = getRouteMetadata(byId.get('A259'), normalizeOverrides({
+  A259: { type: 'trolley', icon: '../private/icon.svg' }
+}));
+assert.equal(
+  x43InvalidCustomIcon.icon,
+  'assets/icons/trolley.svg',
+  'an invalid custom icon must fall back to the automatic icon for the route type'
+);
 
 
 // Night services are still buses, but their pill uses the dedicated GTFS

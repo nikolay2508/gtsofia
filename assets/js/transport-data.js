@@ -317,6 +317,7 @@ function convertGtfsRoutes(
                 type,
                 displayNumber
             );
+            const routeMetadata = getRouteMetadata(route);
 
             return {
                 id:
@@ -336,16 +337,18 @@ function convertGtfsRoutes(
                     ),
 
                 textColor:
-                    route.route_text_color
-                        ? `#${route.route_text_color}`
-                        : '#FFFFFF',
+                    routeMetadata.textColor
+                        || (route.route_text_color
+                            ? `#${route.route_text_color}`
+                            : '#FFFFFF'),
 
                 icon:
-                    getTransportIcon(
-                        type,
-                        displayNumber,
-                        subtype
-                    ),
+                    routeMetadata.icon
+                        || getTransportIcon(
+                            type,
+                            displayNumber,
+                            subtype
+                        ),
 
                 /*
                  * Новият реален списък от ВСИЧКИ
