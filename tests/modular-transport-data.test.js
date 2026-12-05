@@ -18,7 +18,7 @@ test('loadTransportData merges the modular files into the legacy in-memory shape
     'directions.json': { R1: { D1: { headsign: 'Test' } } },
     'shapes.json': { SH1: [{ lat: 42.7, lon: 23.3 }] },
     'schedules.json': { R1: { D1: { weekday: [], weekend: [] } } },
-    'route-overrides.json': { R1: { number: '184', type: 'bus', icon: 'assets/icons/torist-bus.svg', color: '#006838', textColor: '#FFFFFF' } }
+    'route-overrides.json': { R1: { number: '184', type: 'bus' } }
   };
   const requests = [];
   const context = {
@@ -46,12 +46,6 @@ test('loadTransportData merges the modular files into the legacy in-memory shape
   assert.equal(data.routes[0].route_id, 'R1');
   assert.equal(data.routes[0].number, '184');
   assert.equal(data.routes[0].type, 'bus');
-  assert.equal(data.routes[0].icon, 'assets/icons/torist-bus.svg');
-  assert.equal(data.routes[0].color, '#006838');
-  assert.equal(data.routes[0].textColor, '#FFFFFF');
-  const convertedLines = context.convertGtfsRoutes(data.routes, data.trips, data.directions);
-  assert.equal(convertedLines[0].icon, 'assets/icons/torist-bus.svg');
-  assert.equal(convertedLines[0].textColor, '#FFFFFF');
   assert.equal(data.stops[0].stop_id, '0001');
   assert.equal(data.trips[0].service_id, 'S1');
   assert.equal(data.directions.R1.D1.headsign, 'Test');

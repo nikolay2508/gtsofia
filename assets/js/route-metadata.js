@@ -82,10 +82,6 @@
                 const textColor = normalizeColor(rawOverride.textColor);
                 if (textColor) override.textColor = textColor;
             }
-            if (Object.hasOwn(rawOverride, 'icon')) {
-                const icon = normalizeIconPath(rawOverride.icon);
-                if (icon) override.icon = icon;
-            }
 
             if (Object.keys(override).length) normalized[id] = Object.freeze(override);
         }
@@ -168,15 +164,6 @@
         return '';
     }
 
-    function normalizeIconPath(value) {
-        const icon = String(value ?? '').trim();
-        if (!icon) return '';
-
-        // Custom icons must be local SVG files inside assets/icons. This keeps
-        // route configuration from introducing remote URLs or path traversal.
-        return /^assets\/icons\/[A-Za-z0-9_-]+\.svg$/.test(icon) ? icon : '';
-    }
-
     function normalizeColor(value) {
         let color = String(value ?? '').trim();
         if (!color) return '';
@@ -212,7 +199,7 @@
             ? String(override.number ?? '').trim()
             : computedNumber;
 
-        const defaultIcon = type === 'bus' && subtype === 'night'
+        const icon = type === 'bus' && subtype === 'night'
             ? 'assets/icons/night-bus.svg'
             : ({
                 bus: 'assets/icons/bus.svg',
@@ -220,9 +207,6 @@
                 tram: 'assets/icons/tram.svg',
                 metro: 'assets/icons/metro.svg'
             })[type] || '';
-        // A custom icon takes precedence; otherwise retain the existing
-        // automatic icon selection based on type/subtype.
-        const icon = override.icon || defaultIcon;
 
         // Night routes publish route_color=000000 in the current GTFS feed.
         // Keep that dedicated colour instead of falling back to the generic
