@@ -1,12 +1,12 @@
 /*
- * GTSofia — seasonal logo snow
+ * GTSofia — seasonal full-screen snow with logo accumulation
  * ---------------------------------------------------------------
  * QUICK ON/OFF: change ENABLE_LOGO_SNOW below to false to disable.
  * FULL REMOVAL: remove the logo-snow.js script tag from the HTML pages
  * and delete this file. No other styles or components are required.
  *
- * The effect is intentionally limited to .nav-logo. Snow gathers on
- * the logo, periodically slides off in small clumps, then fades away.
+ * Light snowfall covers the visible screen. A separate stream gathers on
+ * .nav-logo, periodically slides off in small clumps, then fades away.
  */
 (() => {
   "use strict";
@@ -20,7 +20,7 @@
 
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
-  canvas.dataset.effect = "gts-logo-snow";
+  canvas.dataset.effect = "gts-site-snow";
   Object.assign(canvas.style, {
     position: "fixed",
     inset: "0",
@@ -48,9 +48,9 @@
     chunks: [],
     cycleTime: 0,
     nextAvalanche: randomBetween(17, 22),
-    spawnCarry: 0,
+    logoSpawnCarry: 0,
+    ambientSpawnCarry: 0,
     lastTime: 0,
-    fleckCarry: 0,
     animationFrame: 0
   };
 
@@ -83,7 +83,8 @@
     if (resetSnow || Math.abs(previousWidth - rect.width) > 2) {
       const columns = Math.max(12, Math.ceil(rect.width / state.columnWidth));
       state.snowDepth = new Float32Array(columns);
-      state.flakes.length = 0;
+      // Preserve the viewport-wide flakes; only discard pieces tied to the logo.
+      state.flakes = state.flakes.filter(flake => !flake.targetLogo && !flake.fallingFromChunk);
       state.chunks.length = 0;
       state.cycleTime = 0;
       state.nextAvalanche = randomBetween(17, 22);
@@ -121,7 +122,8 @@
     }
   }
 
-  function spawnFlake() {
+  // Targeted flakes collect on the logo and build the snow cap.
+  function spawnLogoFlake() {
     const rect = state.logoRect;
     if (!rect) return;
 
@@ -131,8 +133,33 @@
       radius: randomBetween(0.65, 1.45),
       speed: randomBetween(34, 65),
       drift: randomBetween(-8, 8),
-      phase: randomBetween(0, Math.PI * 2)
+      phase: randomBetween(0, Math.PI * 2),
+      targetLogo: true
     });
+  }
+
+  // Ambient flakes drift over the entire visible viewport and fade at the bottom.
+  function spawnAmbientFlake(initial = false) {
+    state.flakes.push({
+      x: randomBetween(-8, state.width + 8),
+      y: initial ? randomBetween(0, state.height) : -randomBetween(4, 38),
+      radius: randomBetween(0.55, 1.55),
+      speed: randomBetween(30, 58),
+      drift: randomBetween(-12, 12),
+      phase: randomBetween(0, Math.PI * 2),
+      targetLogo: false
+    });
+  }
+
+  function seedAmbientSnow() {
+    // Start with a sparse layer already in view instead of waiting for the screen to fill.
+    const count = state.width < 600
+      ? 22
+      : Math.min(72, Math.max(34, Math.round(state.width / 22)));
+
+    for (let i = 0; i < count; i += 1) {
+      spawnAmbientFlake(true);
+    }
   }
 
   function beginAvalanche() {
@@ -274,14 +301,16 @@
     }
   }
 
-  function drawFlakes(delta, now) {
+  function drawFlakes(delta) {
     for (let i = state.flakes.length - 1; i >= 0; i -= 1) {
       const flake = state.flakes[i];
       flake.phase += delta * 2.1;
       flake.x += (flake.drift + Math.sin(flake.phase) * 4) * delta;
       flake.y += flake.speed * delta;
 
-      if (!flake.fallingFromChunk && flake.y >= surfaceYAt(flake.x)) {
+      const rect = state.logoRect;
+      const overLogo = rect && flake.x >= rect.left && flake.x <= rect.left + rect.width;
+      if (flake.targetLogo && !flake.fallingFromChunk && overLogo && flake.y >= surfaceYAt(flake.x)) {
         depositSnow(flake.x, randomBetween(0.38, 0.72));
         state.flakes.splice(i, 1);
         continue;
@@ -321,13 +350,24 @@
     ctx.clearRect(0, 0, state.width, state.height);
 
     state.cycleTime += delta;
-    state.spawnCarry += delta * (window.innerWidth < 600 ? 3.2 : 4.4);
-    while (state.spawnCarry >= 1) {
-      spawnFlake();
-      state.spawnCarry -= 1;
+
+    // Keep the original logo accumulation while adding a subtle full-screen layer.
+    state.logoSpawnCarry += delta * (window.innerWidth < 600 ? 3.2 : 4.4);
+    while (state.logoSpawnCarry >= 1) {
+      spawnLogoFlake();
+      state.logoSpawnCarry -= 1;
     }
 
-    drawFlakes(delta, timestamp);
+    const ambientRate = window.innerWidth < 600
+      ? 2.8
+      : Math.min(7.2, Math.max(4.2, state.width / 240));
+    state.ambientSpawnCarry += delta * ambientRate;
+    while (state.ambientSpawnCarry >= 1) {
+      spawnAmbientFlake();
+      state.ambientSpawnCarry -= 1;
+    }
+
+    drawFlakes(delta);
     drawSnowCap();
     drawChunks(delta);
 
@@ -339,6 +379,7 @@
   }
 
   resizeCanvas();
+  seedAmbientSnow();
   window.addEventListener("resize", resizeCanvas, { passive: true });
   window.addEventListener("pageshow", () => refreshLogoBounds(false), { passive: true });
   document.addEventListener("visibilitychange", () => {
