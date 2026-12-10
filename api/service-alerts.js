@@ -2,6 +2,7 @@ const routesData = require('../data/routes.json');
 const directionsData = require('../data/directions.json');
 const stopsData = require('../data/stops.json');
 const tripsData = require('../data/trips.json');
+const stopRoutesData = require('../data/stop-routes.json');
 const { getRouteMetadata, normalizeRouteRef: normalizeRouteMetadataRef } = require('../assets/js/route-metadata');
 
 const ALERTS_URL = 'https://gtfs.sofiatraffic.bg/api/v1/alerts';
@@ -56,7 +57,9 @@ const stopsById = new Map(
 const routeByTripId = new Map(
   tripsData.map(trip => [String(trip.trip_id), String(trip.route_id)])
 );
-const stopRoutes = buildStopRouteIndex();
+const stopRoutes = buildStopRouteIndex(stopRoutesData);
+const stopRoutesComplete = stopRoutesData?.complete === true;
+const routesWithCuratedDirections = new Set(Object.keys(directionsData || {}));
 const routeIdLookup = new Map();
 const routeShortNameLookup = new Map();
 const routeDisplayNumberLookup = new Map();
@@ -86,21 +89,50 @@ for (const route of routesData) {
   addRouteLookup(routeDisplayNumberLookup, metadata?.number, routeId);
 }
 
-function buildStopRouteIndex() {
-  const index = new Map();
+function normalizeExternalStopId(value) {
+  const raw = String(value ?? '').trim().toUpperCase();
+  if (!raw) return '';
+  if (raw.startsWith('M')) return raw;
 
+  // Match Scripts/transport_data/config.py::normalize_stop_id exactly:
+  // surface stop IDs are represented in GTSofia by their digits, padded to
+  // four characters (e.g. A0328 -> 0328, TB123 -> 0123).
+  const digits = raw.replace(/\D/g, '');
+  return digits.padStart(4, '0');
+}
+
+function addStopRoute(index, rawStopId, rawRouteId) {
+  const stopId = normalizeExternalStopId(rawStopId);
+  const routeId = String(rawRouteId ?? '').trim();
+  if (!stopId || !routeId) return;
+  if (!index.has(stopId)) index.set(stopId, new Set());
+  index.get(stopId).add(routeId);
+}
+
+function buildStopRouteIndex(data = {}) {
+  const index = new Map();
+  const routesByStop = data?.routesByStop && typeof data.routesByStop === 'object'
+    ? data.routesByStop
+    : {};
+
+  // The generated index is built from ALL static GTFS stop_times.txt rows.
+  // It therefore covers services that have no representative directions.json
+  // pattern (e.g. replacement buses and trolleybus routes).
+  for (const [stopId, routeIds] of Object.entries(routesByStop)) {
+    for (const routeId of Array.isArray(routeIds) ? routeIds : []) {
+      addStopRoute(index, stopId, routeId);
+    }
+  }
+
+  // Retain directions.json as a backwards-compatible fallback for old
+  // deployments and for any stop not yet present in the generated index.
   for (const [routeId, routeDirections] of Object.entries(directionsData || {})) {
     for (const direction of Object.values(routeDirections || {})) {
       const stopIds = Array.isArray(direction?.pattern)
         ? direction.pattern
         : [];
 
-      for (const rawStopId of stopIds) {
-        const stopId = String(rawStopId ?? '').trim();
-        if (!stopId) continue;
-        if (!index.has(stopId)) index.set(stopId, new Set());
-        index.get(stopId).add(String(routeId));
-      }
+      for (const stopId of stopIds) addStopRoute(index, stopId, routeId);
     }
   }
 
@@ -395,16 +427,31 @@ function getSelectorRouteIds(selector) {
     }
   }
 
-  const stopId = String(selector.stopId || '').trim();
+  const stopId = normalizeExternalStopId(selector.stopId);
   if (stopId) {
     const stopMatches = stopRoutes.get(stopId) || new Set();
     if (candidates !== null) {
       if (hasResolvedRouteSelector) {
-        // Static stop patterns can be incomplete for temporary/replacement
-        // services. Keep a known route_id if the stop cross-reference is absent.
+        // A known route selector is authoritative. If the stop cross-reference
+        // is missing, do not erase that route.
         candidates = narrowOnlyWhenPossible(candidates, stopMatches);
-      } else {
+      } else if (stopRoutesComplete) {
+        // With the full stop_times-derived index, route_type AND stop_id can
+        // be applied exactly as required by the GTFS-Realtime specification.
         candidates = intersectSets(candidates, stopMatches);
+      } else {
+        // Until the daily GTFS generation has emitted the complete index,
+        // directions.json can identify routes that are known to serve this
+        // stop, but it does not contain every route in the network. Keep those
+        // confirmed matches and also retain candidate routes with no curated
+        // direction data, rather than silently dropping whole replacement or
+        // trolleybus route records. The generated index switches this to an
+        // exact intersection as soon as it is complete.
+        const confirmedMatches = intersectSets(candidates, stopMatches);
+        const routesWithoutCuratedDirections = new Set(
+          [...candidates].filter(routeId => !routesWithCuratedDirections.has(routeId))
+        );
+        candidates = unionSets([confirmedMatches, routesWithoutCuratedDirections]);
       }
     } else {
       candidates = stopMatches;
@@ -476,7 +523,7 @@ function normalizeAlert(alert, nowSeconds) {
     .map(route => getRouteMetadata(route));
 
   const stopIds = [...new Set(
-    alert.informedEntities.map(selector => String(selector.stopId || '').trim()).filter(Boolean)
+    alert.informedEntities.map(selector => normalizeExternalStopId(selector.stopId)).filter(Boolean)
   )];
   const stopList = stopIds.map(stopId => {
     const stop = stopsById.get(stopId);
@@ -696,6 +743,9 @@ handler.__test = {
   resolveRouteSelectorIds,
   getRoutesForAlertRouteType,
   normalizeExternalRouteId,
+  normalizeExternalStopId,
+  buildStopRouteIndex,
+  stopRoutesComplete,
   alertRouteTypeFallbacks: ALERT_ROUTE_TYPE_FALLBACKS,
   getWindowStatus,
   parseMessage,

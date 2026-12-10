@@ -34,6 +34,11 @@ def write_transport_data(result):
         "stops.json": result["stops"],
         "trips.json": result["trips"],
         "directions.json": result["directions"],
+        "stop-routes.json": result.get("stopRoutes", {
+            "schemaVersion": 1,
+            "complete": False,
+            "routesByStop": {},
+        }),
         "shapes.json": result["shapes"],
         "schedules.json": result["schedules"],
     }

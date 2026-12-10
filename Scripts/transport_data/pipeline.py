@@ -10,6 +10,7 @@ from .osm import (
 from .calendar import load_calendar_config, build_calendar_context
 from .stops import build_stops
 from .trips import build_trips, build_stop_times
+from .stop_routes import build_stop_routes
 from .directions import (
     build_reference_directions, merge_partial_directions, merge_logical_trips,
     build_output_directions,
@@ -59,6 +60,14 @@ def main():
 
         stop_times_data = read_csv(
             "stop_times.txt"
+        )
+
+        # Keep a complete stop -> route cross-reference for GTFS-Realtime
+        # alerts. directions.json intentionally contains only the curated
+        # route patterns shown by the UI and does not cover every route.
+        stop_routes_result = build_stop_routes(
+            trips_data,
+            stop_times_data
         )
 
         calendar = (
@@ -308,6 +317,7 @@ def main():
                 for row in trips_data
             ],
             "directions": directions_result,
+            "stopRoutes": stop_routes_result,
             "shapes": shapes_result,
             "schedules": schedules_result,
         }

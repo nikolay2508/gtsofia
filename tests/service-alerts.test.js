@@ -156,9 +156,28 @@ function makeFeed(options) {
   assert.ok(trolleyRoute, 'current static data should include a trolleybus retained as trolley in the UI');
   const trolleyStopId = String(directions[trolleyRoute.route_id].D1.pattern[0] || '');
   assert.ok(trolleyStopId, 'trolleybus route should have a first stop in directions.json');
+  assert.equal(handler.__test.normalizeExternalStopId(`A${trolleyStopId}`), trolleyStopId, 'raw prefixed GTFS surface stop IDs must be normalized like the static data generator');
+  assert.equal(handler.__test.normalizeExternalStopId(`TB${trolleyStopId}`), trolleyStopId, 'trolleybus stop IDs must use the same normalized stop code');
+  assert.equal(handler.__test.normalizeExternalStopId('M1'), 'M1', 'metro stop IDs must retain their M prefix');
+
+  const routeWithoutUiDirections = byRawType(11).find(route => !directions[route.route_id]);
+  assert.ok(routeWithoutUiDirections, 'static data should include services without a curated directions.json pattern');
+  const generatedIndex = handler.__test.buildStopRouteIndex({
+    complete: true,
+    routesByStop: { [`A${trolleyStopId}`]: [routeWithoutUiDirections.route_id] }
+  });
+  assert.ok(generatedIndex.get(trolleyStopId)?.has(routeWithoutUiDirections.route_id), 'the full stop-routes index must be able to map routes missing from directions.json');
+  assert.ok(
+    handler.__test.getSelectorRouteIds({ routeType: 11, routeId: '', trip: null, stopId: 'A9999', agencyId: '' }).has(routeWithoutUiDirections.route_id),
+    'until the complete stop-routes index is generated, routes absent from directions.json must not be silently discarded'
+  );
   assert.ok(
     handler.__test.getSelectorRouteIds({ routeType: 11, routeId: '', trip: null, stopId: trolleyStopId, agencyId: '' }).has(trolleyRoute.route_id),
     'standard GTFS trolleybus type + stop selector should resolve the trolleybus route'
+  );
+  assert.ok(
+    handler.__test.getSelectorRouteIds({ routeType: 11, routeId: '', trip: null, stopId: `A${trolleyStopId}`, agencyId: '' }).has(trolleyRoute.route_id),
+    'prefixed realtime stop IDs should resolve after matching the generator stop-ID normalization'
   );
 
   const trolleyTypeFeed = handler.__test.normalizeFeed(
