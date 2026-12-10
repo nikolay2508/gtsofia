@@ -2,7 +2,7 @@ const routesData = require('../data/routes.json');
 const directionsData = require('../data/directions.json');
 const stopsData = require('../data/stops.json');
 const tripsData = require('../data/trips.json');
-const { getRouteMetadata } = require('../assets/js/route-metadata');
+const { getRouteMetadata, normalizeRouteRef: normalizeRouteMetadataRef } = require('../assets/js/route-metadata');
 
 const ALERTS_URL = 'https://gtfs.sofiatraffic.bg/api/v1/alerts';
 const CACHE_TTL_MS = 30_000;
@@ -57,18 +57,34 @@ const routeByTripId = new Map(
   tripsData.map(trip => [String(trip.trip_id), String(trip.route_id)])
 );
 const stopRoutes = buildStopRouteIndex();
+const routeIdLookup = new Map();
+const routeShortNameLookup = new Map();
+const routeDisplayNumberLookup = new Map();
+const normalizeRouteRef = value => normalizeRouteMetadataRef(value);
 
-// The static GTFS feed uses route_type=0 for trams and route_type=11 for
-// trolleybuses. ЦГМ's realtime services also use their internal line-type IDs
-// (2=tram, 4=trolleybus) in some EntitySelector payloads. Treat those as
-// compatibility fallbacks only when no exact static GTFS route_type exists.
-// This preserves standard GTFS meanings if route types 2 (rail) or 4 (ferry)
-// are ever added to the Sofia static feed. We intentionally do not alias 1 to
-// bus: static GTFS already uses 1 for metro, so that mapping is ambiguous.
+// Sofia Traffic has also been observed to publish its legacy surface-mode
+// identifiers in some EntitySelector records: 2 for tram and 4 for trolleybus.
+// Treat them as fallbacks only when the static Sofia feed has no routes with
+// that exact route_type, so standard GTFS matches always take precedence.
 const ALERT_ROUTE_TYPE_FALLBACKS = Object.freeze({
   2: 0,
   4: 11
 });
+
+function addRouteLookup(index, key, routeId) {
+  const normalizedKey = String(key ?? '').trim().toUpperCase();
+  if (!normalizedKey) return;
+  if (!index.has(normalizedKey)) index.set(normalizedKey, new Set());
+  index.get(normalizedKey).add(String(routeId));
+}
+
+for (const route of routesData) {
+  const routeId = String(route.route_id);
+  addRouteLookup(routeIdLookup, routeId, routeId);
+  addRouteLookup(routeShortNameLookup, route.route_short_name, routeId);
+  const metadata = getRouteMetadata(route);
+  addRouteLookup(routeDisplayNumberLookup, metadata?.number, routeId);
+}
 
 function buildStopRouteIndex() {
   const index = new Map();
@@ -268,53 +284,158 @@ function intersectSets(left, right) {
   return new Set([...left].filter(value => right.has(value)));
 }
 
-function getSelectorRouteIds(selector) {
-  let candidates = null;
-  let hasRouteConstraint = false;
+function unionSets(sets) {
+  const result = new Set();
+  for (const set of sets) {
+    for (const value of set || []) result.add(value);
+  }
+  return result;
+}
 
-  const routeConstraints = [
+function normalizeExternalRouteId(value) {
+  let normalized = String(value ?? '').trim().toUpperCase();
+  if (!normalized) return '';
+
+  // Some consumers namespace IDs as "sofia:TB8". The source GTFS route_id
+  // is the final segment; do not strip prefixes from ordinary unqualified IDs.
+  if (normalized.includes(':')) normalized = normalized.split(':').pop().trim();
+  return normalized;
+}
+
+function resolveRouteSelectorIds(rawRouteId) {
+  const normalizedId = normalizeExternalRouteId(rawRouteId);
+  if (!normalizedId) return new Set();
+
+  const exact = routeIdLookup.get(normalizedId);
+  if (exact?.size) return new Set(exact);
+
+  const normalizedRef = normalizeRouteRef(normalizedId).toUpperCase();
+  const byShortName = routeShortNameLookup.get(normalizedId)
+    || routeShortNameLookup.get(normalizedRef);
+  const byDisplayNumber = routeDisplayNumberLookup.get(normalizedRef)
+    || routeDisplayNumberLookup.get(normalizedId);
+
+  // When the alert's route_id is actually a public line reference rather than
+  // the static GTFS route_id, resolve it through the route_short_name and the
+  // number GTSofia displays. Preserve ambiguity here; the route_type selector
+  // below can narrow duplicate public line numbers by transport mode.
+  return unionSets([byShortName, byDisplayNumber]);
+}
+
+function getRoutesForAlertRouteType(routeType) {
+  const numericType = Number(routeType);
+  if (!Number.isInteger(numericType)) return new Set();
+
+  const exactMatches = routesData.filter(route => Number(route.route_type) === numericType);
+  const fallbackType = ALERT_ROUTE_TYPE_FALLBACKS[numericType];
+  const matchingRoutes = exactMatches.length
+    ? exactMatches
+    : (fallbackType === undefined
+      ? []
+      : routesData.filter(route => Number(route.route_type) === fallbackType));
+  const matchingIds = new Set(matchingRoutes.map(route => String(route.route_id)));
+
+  // GTSofia deliberately displays some route_type=11 services (e.g. line
+  // references 60, 73, 84, 184) as replacement buses. A bus-wide alert
+  // (route_type=3) must therefore include routes whose normalized UI type
+  // is "bus", even though their original static GTFS route_type is 11.
+  if (numericType === 3) {
+    for (const route of routesData) {
+      if (getRouteMetadata(route)?.type === 'bus') matchingIds.add(String(route.route_id));
+    }
+  }
+
+  return matchingIds;
+}
+
+function narrowOnlyWhenPossible(candidates, constraintMatches) {
+  if (!candidates || !candidates.size || !constraintMatches?.size) return candidates;
+  const narrowed = intersectSets(candidates, constraintMatches);
+  return narrowed.size ? narrowed : candidates;
+}
+
+function getSelectorRouteIds(selector) {
+  const routeConstraintValues = [
     selector.routeId,
     selector.trip?.routeId,
     routeByTripId.get(String(selector.trip?.tripId || ''))
-  ].map(value => String(value || '').trim()).filter(Boolean);
+  ].map(normalizeExternalRouteId).filter(Boolean);
 
-  for (const routeId of new Set(routeConstraints)) {
-    candidates = intersectSets(candidates, new Set([routeId]));
-    hasRouteConstraint = true;
+  const resolvedRouteConstraints = routeConstraintValues
+    .map(resolveRouteSelectorIds)
+    .filter(matches => matches.size);
+
+  let candidates = null;
+  const hasExplicitRouteSelector = routeConstraintValues.length > 0;
+  const hasResolvedRouteSelector = resolvedRouteConstraints.length > 0;
+
+  if (hasResolvedRouteSelector) {
+    // route_id / trip.route_id are the most precise selectors. Intersect
+    // multiple resolved IDs when they agree; if the provider publishes
+    // conflicting aliases, retain the most specific known route set rather
+    // than dropping a valid line entirely.
+    candidates = resolvedRouteConstraints[0];
+    for (const constraint of resolvedRouteConstraints.slice(1)) {
+      const narrowed = intersectSets(candidates, constraint);
+      if (narrowed.size) candidates = narrowed;
+    }
+  }
+
+  if (selector.routeType !== null && selector.routeType !== undefined) {
+    const matchingRouteIds = getRoutesForAlertRouteType(selector.routeType);
+    if (candidates !== null) {
+      // A route-specific ID can be more reliable than an inconsistent type
+      // field, particularly when CGM's bus replacement lines are normalized
+      // from static trolleybus routes in GTSofia. Narrow only if the type is
+      // compatible with at least one resolved route; never erase a known line
+      // solely because the type field reflects the source rather than the UI.
+      candidates = narrowOnlyWhenPossible(candidates, matchingRouteIds);
+    } else {
+      candidates = matchingRouteIds;
+    }
   }
 
   const stopId = String(selector.stopId || '').trim();
   if (stopId) {
-    candidates = intersectSets(candidates, stopRoutes.get(stopId) || new Set());
-    hasRouteConstraint = true;
-  }
-
-  if (selector.routeType !== null && selector.routeType !== undefined) {
-    const routeType = Number(selector.routeType);
-    const exactMatches = routesData.filter(route => Number(route.route_type) === routeType);
-    const fallbackType = ALERT_ROUTE_TYPE_FALLBACKS[routeType];
-    const matchingRoutes = exactMatches.length
-      ? exactMatches
-      : (fallbackType === undefined
-        ? []
-        : routesData.filter(route => Number(route.route_type) === fallbackType));
-    const matches = new Set(matchingRoutes.map(route => String(route.route_id)));
-    candidates = intersectSets(candidates, matches);
-    hasRouteConstraint = true;
+    const stopMatches = stopRoutes.get(stopId) || new Set();
+    if (candidates !== null) {
+      if (hasResolvedRouteSelector) {
+        // Static stop patterns can be incomplete for temporary/replacement
+        // services. Keep a known route_id if the stop cross-reference is absent.
+        candidates = narrowOnlyWhenPossible(candidates, stopMatches);
+      } else {
+        candidates = intersectSets(candidates, stopMatches);
+      }
+    } else {
+      candidates = stopMatches;
+    }
   }
 
   const agencyId = String(selector.agencyId || '').trim();
   if (agencyId) {
-    const matches = new Set(
+    const agencyMatches = new Set(
       routesData
         .filter(route => String(route.agency_id || '').trim() === agencyId)
         .map(route => String(route.route_id))
     );
-    candidates = intersectSets(candidates, matches);
-    hasRouteConstraint = true;
+    if (candidates !== null) {
+      candidates = hasResolvedRouteSelector
+        ? narrowOnlyWhenPossible(candidates, agencyMatches)
+        : intersectSets(candidates, agencyMatches);
+    } else {
+      candidates = agencyMatches;
+    }
   }
 
-  return hasRouteConstraint && candidates ? candidates : new Set();
+  // An unrecognized route_id alone must not accidentally turn into a network-
+  // wide alert. Type, stop, or agency selectors may still resolve it when
+  // supplied alongside that unknown identifier.
+  if (hasExplicitRouteSelector && !resolvedRouteConstraints.length
+      && selector.routeType == null && !stopId && !agencyId) {
+    return new Set();
+  }
+
+  return candidates || new Set();
 }
 
 function getWindowStatus(alert, nowSeconds) {
@@ -572,6 +693,9 @@ handler.__test = {
   sortAlertsNewestFirst,
   getAlertRecency,
   getSelectorRouteIds,
+  resolveRouteSelectorIds,
+  getRoutesForAlertRouteType,
+  normalizeExternalRouteId,
   alertRouteTypeFallbacks: ALERT_ROUTE_TYPE_FALLBACKS,
   getWindowStatus,
   parseMessage,

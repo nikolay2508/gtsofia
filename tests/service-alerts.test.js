@@ -115,8 +115,8 @@ function makeFeed(options) {
   assert.equal(normalized.alerts[0].routes[0].icon, 'assets/icons/bus.svg');
   assert.deepEqual(normalized.alerts[0].sourceIds, ['alert-1']);
 
-  // Audit every transit type used by Sofia's static GTFS and the legacy
-  // realtime type IDs also emitted by ЦГМ: 2=tram, 4=trolleybus.
+  // Audit all static GTFS transit types, GTSofia's normalized display
+  // types, and the legacy CGM real-time aliases used by some EntitySelectors.
   const allRoutes = require('../data/routes.json');
   const { getRouteMetadata } = require('../assets/js/route-metadata');
   const byRawType = type => allRoutes.filter(route => Number(route.route_type) === type);
@@ -126,10 +126,29 @@ function makeFeed(options) {
 
   assert.deepEqual(new Set(routesForType(0)), new Set(byRawType(0).map(route => route.route_id)), 'GTFS tram type 0 should match all tram routes');
   assert.deepEqual(new Set(routesForType(1)), new Set(byRawType(1).map(route => route.route_id)), 'GTFS metro type 1 should match all metro routes');
-  assert.deepEqual(new Set(routesForType(3)), new Set(byRawType(3).map(route => route.route_id)), 'GTFS bus type 3 should match all bus routes');
-  assert.deepEqual(new Set(routesForType(11)), new Set(byRawType(11).map(route => route.route_id)), 'GTFS trolleybus type 11 should match all trolleybus routes');
-  assert.deepEqual(new Set(routesForType(2)), new Set(byRawType(0).map(route => route.route_id)), 'ЦГМ realtime type 2 should fall back to static GTFS tram type 0');
-  assert.deepEqual(new Set(routesForType(4)), new Set(byRawType(11).map(route => route.route_id)), 'ЦГМ realtime type 4 should fall back to static GTFS trolleybus type 11');
+  assert.deepEqual(new Set(routesForType(11)), new Set(byRawType(11).map(route => route.route_id)), 'GTFS trolleybus type 11 should match all static trolleybus routes');
+  assert.deepEqual(new Set(routesForType(2)), new Set(byRawType(0).map(route => route.route_id)), 'CGM legacy route type 2 should fall back to static tram type 0');
+  assert.deepEqual(new Set(routesForType(4)), new Set(byRawType(11).map(route => route.route_id)), 'CGM legacy route type 4 should fall back to static trolleybus type 11');
+
+  const normalizedBusRoutes = byRawType(11).filter(route => getRouteMetadata(route).type === 'bus');
+  const trolleyRoutes = byRawType(11);
+  for (const route of trolleyRoutes) {
+    const metadata = getRouteMetadata(route);
+    const selectorType = metadata.type === 'bus' ? 3 : 11;
+    assert.ok(
+      handler.__test.getSelectorRouteIds({ routeType: selectorType, routeId: route.route_id, trip: null, stopId: '', agencyId: '' }).has(route.route_id),
+      `route-specific selector should resolve ${metadata.number} by its static route_id`
+    );
+    assert.ok(
+      handler.__test.getSelectorRouteIds({ routeType: selectorType, routeId: route.route_short_name, trip: null, stopId: '', agencyId: '' }).has(route.route_id),
+      `route-specific selector should resolve ${metadata.number} by its public route number`
+    );
+  }
+  const expectedBusRoutes = new Set([
+    ...byRawType(3).map(route => route.route_id),
+    ...normalizedBusRoutes.map(route => route.route_id)
+  ]);
+  assert.deepEqual(new Set(routesForType(3)), expectedBusRoutes, 'bus alerts must include static trolleybus routes that GTSofia normalizes as buses (e.g. 50+)');
 
   const trolleyRoute = byRawType(11).find(route =>
     getRouteMetadata(route).type === 'trolley' && directions[route.route_id]?.D1?.pattern?.length
@@ -138,8 +157,8 @@ function makeFeed(options) {
   const trolleyStopId = String(directions[trolleyRoute.route_id].D1.pattern[0] || '');
   assert.ok(trolleyStopId, 'trolleybus route should have a first stop in directions.json');
   assert.ok(
-    handler.__test.getSelectorRouteIds({ routeType: 4, routeId: '', trip: null, stopId: trolleyStopId, agencyId: '' }).has(trolleyRoute.route_id),
-    'legacy trolley type + stop selector should still resolve the trolleybus route'
+    handler.__test.getSelectorRouteIds({ routeType: 11, routeId: '', trip: null, stopId: trolleyStopId, agencyId: '' }).has(trolleyRoute.route_id),
+    'standard GTFS trolleybus type + stop selector should resolve the trolleybus route'
   );
 
   const trolleyTypeFeed = handler.__test.normalizeFeed(
@@ -147,27 +166,79 @@ function makeFeed(options) {
       start: nowSeconds - 60,
       end: nowSeconds + 3600,
       routeId: '',
-      routeType: 4,
+      routeType: 11,
       id: 'trolley-type-alert'
     }),
     now
   );
-  assert.ok(trolleyTypeFeed.alerts[0].routeIds.includes(trolleyRoute.route_id), 'decoded route_type=4 alerts should include affected trolleybus lines');
+  assert.ok(trolleyTypeFeed.alerts[0].routeIds.includes(trolleyRoute.route_id), 'decoded route_type=11 alerts should include affected trolleybus lines');
   assert.ok(trolleyTypeFeed.alerts[0].routes.some(route => route.type === 'trolley'), 'the resolved lines should preserve GTSofia trolleybus icon + pill metadata');
 
-  const tramRoute = byRawType(0).find(route => directions[route.route_id]?.D1?.pattern?.length);
-  assert.ok(tramRoute, 'current static data should include a tram with a D1 stop pattern');
-  const tramTypeFeed = handler.__test.normalizeFeed(
+  const normalizedBusRoute = normalizedBusRoutes.find(route => getRouteMetadata(route).number === '73')
+    || normalizedBusRoutes.find(route => Number.parseInt(getRouteMetadata(route).number, 10) >= 50);
+  assert.ok(normalizedBusRoute, 'current static data should include a trolleybus GTFS route normalized as a bus');
+  assert.ok(
+    handler.__test.getSelectorRouteIds({ routeType: 3, routeId: '', trip: null, stopId: '', agencyId: '' }).has(normalizedBusRoute.route_id),
+    'bus-type selectors should include routes normalized as buses even when their static route_type is 11'
+  );
+  assert.ok(
+    handler.__test.getSelectorRouteIds({ routeType: 3, routeId: getRouteMetadata(normalizedBusRoute).number, trip: null, stopId: '', agencyId: '' }).has(normalizedBusRoute.route_id),
+    'a public line number used as route_id should resolve to its static GTFS route'
+  );
+  const normalizedBusAlert = handler.__test.normalizeFeed(
+    makeFeed({
+      start: nowSeconds - 60,
+      end: nowSeconds + 3600,
+      routeId: getRouteMetadata(normalizedBusRoute).number,
+      routeType: 3,
+      id: 'normalized-bus-route-alert'
+    }),
+    now
+  );
+  assert.ok(
+    normalizedBusAlert.alerts[0].routes.some(route => route.id === normalizedBusRoute.route_id && route.type === 'bus'),
+    'a decoded alert addressed by a normalized bus number should produce the expected bus icon + pill metadata'
+  );
+
+  // Stop + route_type selectors must still be intersected when there is no
+  // explicit route_id; a trolley-only stop must not turn a bus alert into a
+  // network-wide bus alert.
+  const busStopScopedIds = handler.__test.getSelectorRouteIds({
+    routeType: 3, routeId: '', trip: null, stopId: trolleyStopId, agencyId: ''
+  });
+  assert.ok(!busStopScopedIds.has(trolleyRoute.route_id), 'a bus type + stop selector must not include a trolley-only route');
+  assert.ok([...busStopScopedIds].every(routeId => getRouteMetadata(allRoutes.find(route => route.route_id === routeId)).type === 'bus'));
+
+  // Route IDs are authoritative when they resolve in static GTFS. A source may
+  // include a stale/inconsistent route_type, so it must not erase the known
+  // line. Namespaced IDs from external consumers are also accepted.
+  assert.ok(
+    handler.__test.getSelectorRouteIds({ routeType: 3, routeId: trolleyRoute.route_id, trip: null, stopId: '', agencyId: '' }).has(trolleyRoute.route_id),
+    'a known trolley route_id must remain visible even if the realtime type is inconsistent'
+  );
+  assert.ok(
+    handler.__test.getSelectorRouteIds({ routeType: 11, routeId: `sofia:${trolleyRoute.route_id}`, trip: null, stopId: '', agencyId: '' }).has(trolleyRoute.route_id),
+    'namespaced route IDs should resolve to static GTFS trolleybus routes'
+  );
+  const trolleyTrip = require('../data/trips.json').find(trip => trip.route_id === trolleyRoute.route_id);
+  assert.ok(trolleyTrip, 'the selected trolleybus should have a trip in the static GTFS snapshot');
+  const trolleyTripAlert = handler.__test.normalizeFeed(
     makeFeed({
       start: nowSeconds - 60,
       end: nowSeconds + 3600,
       routeId: '',
-      routeType: 2,
-      id: 'tram-type-alert'
+      routeType: 11,
+      tripId: trolleyTrip.trip_id,
+      id: 'trolley-trip-alert'
     }),
     now
   );
-  assert.ok(tramTypeFeed.alerts[0].routeIds.includes(tramRoute.route_id), 'decoded route_type=2 alerts should include affected tram lines');
+  assert.ok(
+    trolleyTripAlert.alerts[0].routeIds.includes(trolleyRoute.route_id),
+    'trip-only selectors must resolve a trolleybus through trips.json'
+  );
+
+  assert.deepEqual(handler.__test.alertRouteTypeFallbacks, { 2: 0, 4: 11 });
 
   const otherRoute = require('../data/routes.json').find(route => route.route_id !== 'A274');
   assert.ok(otherRoute, 'fixture should include a second route for grouping tests');
