@@ -106,55 +106,11 @@
   }
 
   function linePillHtml(line) {
-    const number =
-      escapeHtml(
-        line?.number || "—"
-      );
-
-    const typeClass =
-      line?.type === "metro"
-        ? " metro"
-        : (line?.subtype === "night" ? " night" : "");
-
-    const color =
-      escapeHtml(
-        line?.color
-        || "#BE1E2D"
-      );
-
-    const textColor =
-      escapeHtml(
-        line?.textColor
-        || "#FFFFFF"
-      );
-
-    return (
-      `<span class="schedule-line-pill${typeClass}"`
-      + ` style="--line-color:${color};`
-      + ` --line-text-color:${textColor};`
-      + ` background-color:${color};`
-      + ` color:${textColor};">`
-      + `${number}</span>`
-    );
+    return window.GTSofiaLineIdentity.linePillHtml(line);
   }
 
   function lineIdentityHtml(line) {
-    const icon =
-      line?.icon
-        ? (
-          `<span class="schedule-line-icon">`
-          + `<img src="${escapeHtml(
-              line.icon
-            )}" alt="" aria-hidden="true">`
-          + `</span>`
-        )
-        : "";
-
-    return (
-      `<span class="schedule-line-identity">`
-      + `${icon}${linePillHtml(line)}`
-      + `</span>`
-    );
+    return window.GTSofiaLineIdentity.lineIdentityHtml(line);
   }
 
   function destinationHtml(
@@ -345,7 +301,8 @@
       throw new Error('Липсва код на спирката.');
     }
 
-    const url = `api/virtual-board?stop_code=${encodeURIComponent(stopCode)}`;
+    const apiPath = `api/virtual-board?stop_code=${encodeURIComponent(stopCode)}`;
+    const url = window.GTSofiaApi?.getUrl(apiPath) || apiPath;
     const { response, data } = await fetchJsonWithTimeout(
       url,
       {

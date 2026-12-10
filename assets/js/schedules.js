@@ -84,30 +84,11 @@ function formatTime(value) {
 }
 
 function linePillHtml(line) {
-  const variantClass = line.type === "metro"
-    ? " metro"
-    : (line.subtype === "night" ? " night" : "");
-  const background = escapeHtml(line.color || "#BE1E2D");
-  const foreground = escapeHtml(line.textColor || "#FFFFFF");
-
-  return `
-    <span
-      class="schedule-line-pill${variantClass}"
-      style="background:${background};color:${foreground}"
-    >
-      ${escapeHtml(line.number)}
-    </span>`;
+  return window.GTSofiaLineIdentity.linePillHtml(line);
 }
 
 function lineIdentityHtml(line) {
-  return `
-    <span class="schedule-line-identity">
-      <span class="schedule-line-icon">
-        <img src="${escapeHtml(line.icon)}" alt="" />
-      </span>
-
-      ${linePillHtml(line)}
-    </span>`;
+  return window.GTSofiaLineIdentity.lineIdentityHtml(line);
 }
 
 function renderLineDropdown() {
@@ -157,22 +138,26 @@ function renderLineDropdown() {
     for (const line of lines) {
       const item =
         document.createElement(
-          "button"
+          "div"
         );
-
-      item.type = "button";
 
       item.className =
         "schedule-line-option";
 
       item.innerHTML = `
-        ${lineIdentityHtml(line)}
-        <span class="schedule-option-arrow">›</span>`;
+        <span class="schedule-line-option-line-wrap">
+          <button type="button" class="schedule-line-option-select">
+            ${lineIdentityHtml(line)}
+          </button>
+        </span>
+        <span class="schedule-option-arrow" aria-hidden="true">›</span>`;
 
       item.addEventListener(
         "click",
-        () =>
-          selectScheduleLine(line)
+        event => {
+          if (event.target.closest(".service-alert-indicator")) return;
+          selectScheduleLine(line);
+        }
       );
 
       group.appendChild(item);

@@ -14,6 +14,9 @@
   "functions": {
     "api/virtual-board.js": {
       "maxDuration": 60
+    },
+    "api/service-alerts.js": {
+      "maxDuration": 20
     }
   }
 }
