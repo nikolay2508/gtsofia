@@ -1762,6 +1762,11 @@ VIRTUAL BOARD FAVORITES
 SERVICE ALERTS
 ========================= */
 
+.service-alerts-section,
+.service-alerts-section * {
+  font-family: "Sofia Sans", sans-serif;
+}
+
 .service-alerts-section {
   margin-top: 30px;
 }
@@ -1870,27 +1875,18 @@ SERVICE ALERTS
   min-width: 0;
 }
 
-.service-alert-home-line-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
+.service-alert-table-row {
   cursor: pointer;
-  transition: transform .15s ease, box-shadow .15s ease;
+  transition: background-color .15s ease;
 }
 
-.service-alert-home-line-button:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 2px 7px rgba(17, 24, 39, .16);
+.service-alert-table-row:hover td {
+  background: #fffbeb;
 }
 
-.service-alert-home-line-button:focus-visible,
-.service-alert-home-general-button:focus-visible {
+.service-alert-table-row:focus-visible {
   outline: 2px solid #d97706;
-  outline-offset: 3px;
+  outline-offset: -3px;
 }
 
 .service-alert-static-line {
@@ -1898,19 +1894,16 @@ SERVICE ALERTS
   align-items: center;
 }
 
-.service-alert-home-general-button {
+.service-alert-general-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 30px;
   height: 30px;
-  padding: 0;
-  border: 0;
   border-radius: 50%;
   background: #facc15;
   color: #713f12;
   font-size: 15px;
-  cursor: pointer;
 }
 
 .service-alerts-empty,
@@ -2040,6 +2033,11 @@ SERVICE ALERTS
 }
 
 /* Minimal alert dialog: changed lines, message, and validity dates only. */
+.service-alert-dialog,
+.service-alert-dialog * {
+  font-family: "Sofia Sans", sans-serif;
+}
+
 .service-alert-dialog {
   position: fixed;
   width: min(580px, calc(100vw - 28px));

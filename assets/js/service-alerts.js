@@ -21,7 +21,7 @@
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
 
-  function formatDateTime(timestamp) {
+  function formatDate(timestamp) {
     const numericTimestamp = Number(timestamp);
     if (!Number.isFinite(numericTimestamp)) return '—';
 
@@ -29,10 +29,66 @@
       timeZone: SOFIA_TIME_ZONE,
       day: '2-digit',
       month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
+      year: 'numeric'
     }).format(new Date(numericTimestamp * 1000));
+  }
+
+  const HTML_ENTITIES = Object.freeze({
+    nbsp: ' ',
+    ensp: ' ',
+    emsp: ' ',
+    thinsp: ' ',
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+    ndash: '–',
+    mdash: '—',
+    lsquo: '‘',
+    rsquo: '’',
+    ldquo: '“',
+    rdquo: '”',
+    hellip: '…',
+    bull: '•',
+    euro: '€',
+    copy: '©',
+    reg: '®'
+  });
+
+  function decodeHtmlEntities(value) {
+    return String(value ?? '').replace(/&(#x[\da-f]+|#\d+|[a-z][a-z0-9]+);/gi, (match, reference) => {
+      const normalized = reference.toLowerCase();
+      if (normalized.startsWith('#x')) {
+        const codePoint = Number.parseInt(normalized.slice(2), 16);
+        return Number.isFinite(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+          ? String.fromCodePoint(codePoint)
+          : match;
+      }
+      if (normalized.startsWith('#')) {
+        const codePoint = Number.parseInt(normalized.slice(1), 10);
+        return Number.isFinite(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
+          ? String.fromCodePoint(codePoint)
+          : match;
+      }
+      return Object.prototype.hasOwnProperty.call(HTML_ENTITIES, normalized)
+        ? HTML_ENTITIES[normalized]
+        : match;
+    });
+  }
+
+  function sanitizeAlertText(value) {
+    return decodeHtmlEntities(value)
+      .replace(/<\s*(script|style)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ')
+      .replace(/<\s*br\b[^>]*\/?\s*>/gi, '\n')
+      .replace(/<\s*\/\s*(p|div|li|tr|h[1-6]|ul|ol|blockquote)\s*>/gi, '\n')
+      .replace(/<\s*[^>]+>/g, '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[ \t\f\v]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
   }
 
   function getPeriodValues(periods, field) {
@@ -45,7 +101,7 @@
       const key = String(timestamp);
       if (seen.has(key)) continue;
       seen.add(key);
-      values.push(formatDateTime(timestamp));
+      values.push(formatDate(timestamp));
     }
 
     return values.length ? values : ['—'];
@@ -71,13 +127,12 @@
     const groups = new Map();
 
     for (const line of Array.isArray(routes) ? routes : []) {
-      // Keep icon variants separate (for example, regular and night buses),
-      // so every displayed group has exactly one correct transport icon.
+      // One transport icon per transport type, followed by all matching line pills.
       const type = String(line?.type || 'other');
-      const icon = String(line?.icon || '');
-      const key = `${type}|${icon}`;
-      if (!groups.has(key)) groups.set(key, { type, icon, lines: [] });
-      groups.get(key).lines.push(line);
+      if (!groups.has(type)) {
+        groups.set(type, { type, icon: String(line?.icon || ''), lines: [] });
+      }
+      groups.get(type).lines.push(line);
     }
 
     return [...groups.values()];
@@ -94,29 +149,15 @@
     return `<span class="schedule-line-pill">${escapeHtml(line?.number || '—')}</span>`;
   }
 
-  function renderGroupedLines(routes, options = {}) {
+  function renderGroupedLines(routes) {
     const groups = groupRoutesByTransport(routes);
     if (!groups.length) return '';
 
     return groups.map(group => {
       const icon = lineIconHtml(group.lines[0]);
-      const pills = group.lines.map(line => {
-        const pill = linePillHtml(line);
-        if (!options.clickable) {
-          return `<span class="service-alert-static-line">${pill}</span>`;
-        }
-
-        const alertId = escapeHtml(options.alertId || '');
-        const number = escapeHtml(line?.number || 'линия');
-        return `
-          <button
-            type="button"
-            class="service-alert-home-line-button"
-            data-service-alert-id="${alertId}"
-            aria-label="Отвори известието за линия ${number}"
-            title="Отвори известието за линия ${number}"
-          >${pill}</button>`;
-      }).join('');
+      const pills = group.lines.map(line =>
+        `<span class="service-alert-static-line">${linePillHtml(line)}</span>`
+      ).join('');
 
       return `
         <div class="service-alert-transport-row">
@@ -200,16 +241,19 @@
     const visibleAlerts = alerts.slice(startIndex, startIndex + PAGE_SIZE);
 
     const rows = visibleAlerts.map(alert => {
-      const routeMarkup = renderGroupedLines(getAlertLines(alert), {
-        clickable: true,
-        alertId: alert.id
-      });
+      const routeMarkup = renderGroupedLines(getAlertLines(alert));
       const linesMarkup = routeMarkup
         ? `<div class="service-alert-transport-groups">${routeMarkup}</div>`
-        : `<button type="button" class="service-alert-home-general-button" data-service-alert-id="${escapeHtml(alert.id)}" aria-label="Отвори общо известие" title="Отвори общо известие">⚠</button>`;
+        : '<span class="service-alert-general-mark" aria-hidden="true">⚠</span>';
 
       return `
-        <tr>
+        <tr
+          class="service-alert-table-row"
+          data-service-alert-id="${escapeHtml(alert.id)}"
+          tabindex="0"
+          aria-label="Отвори известието за промени в движението"
+          title="Отвори известието"
+        >
           <td class="service-alert-start-cell">${renderPeriodCell(alert.activePeriods, 'start')}</td>
           <td class="service-alert-end-cell">${renderPeriodCell(alert.activePeriods, 'end')}</td>
           <td class="service-alert-lines-cell">${linesMarkup}</td>
@@ -321,7 +365,7 @@
 
   function indicatorLabel(matchingAlerts) {
     return matchingAlerts.length === 1
-      ? `Има активно известие за линията: ${matchingAlerts[0].header}`
+      ? `Има активно известие за линията: ${sanitizeAlertText(matchingAlerts[0].header)}`
       : `Има ${matchingAlerts.length} активни известия за тази линия`;
   }
 
@@ -346,10 +390,12 @@
 
   function renderDialogAlert(alert) {
     const routesMarkup = renderGroupedLines(getAlertLines(alert));
+    const header = sanitizeAlertText(alert.header);
+    const description = sanitizeAlertText(alert.description);
     const messageMarkup = `
       <div class="service-alert-message">
-        ${alert.header ? `<h2>${escapeHtml(alert.header)}</h2>` : ''}
-        ${alert.description ? `<p>${escapeHtml(alert.description)}</p>` : ''}
+        ${header ? `<h2>${escapeHtml(header)}</h2>` : ''}
+        ${description ? `<p>${escapeHtml(description)}</p>` : ''}
       </div>`;
 
     const periodsMarkup = `
@@ -386,9 +432,9 @@
       return;
     }
 
-    const details = event.target.closest('[data-service-alert-id]');
-    if (details) {
-      const alert = alertsById.get(String(details.dataset.serviceAlertId));
+    const alertRow = event.target.closest('.service-alert-table-row[data-service-alert-id]');
+    if (alertRow) {
+      const alert = alertsById.get(String(alertRow.dataset.serviceAlertId));
       if (alert) openAlertsDialog([alert]);
       return;
     }
@@ -414,6 +460,15 @@
     }
   });
 
+  document.addEventListener('keydown', event => {
+    const alertRow = event.target.closest?.('.service-alert-table-row[data-service-alert-id]');
+    if (!alertRow || (event.key !== 'Enter' && event.key !== ' ')) return;
+
+    event.preventDefault();
+    const alert = alertsById.get(String(alertRow.dataset.serviceAlertId));
+    if (alert) openAlertsDialog([alert]);
+  });
+
   document.addEventListener('DOMContentLoaded', () => {
     if (document.getElementById('homeServiceAlertsList')) {
       const list = document.getElementById('homeServiceAlertsList');
@@ -437,6 +492,9 @@
     getAlerts: () => alerts.slice(),
     getAlertsForRoute: routeId => (alertsByRouteId.get(String(routeId)) || []).slice(),
     refresh: () => loadAlerts({ forceRefresh: true }),
-    getLastUpdatedAt: () => lastUpdatedAt
+    getLastUpdatedAt: () => lastUpdatedAt,
+    sanitizeText: sanitizeAlertText,
+    formatDate,
+    groupRoutesByTransport
   });
 })();
