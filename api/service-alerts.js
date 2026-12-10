@@ -58,6 +58,18 @@ const routeByTripId = new Map(
 );
 const stopRoutes = buildStopRouteIndex();
 
+// The static GTFS feed uses route_type=0 for trams and route_type=11 for
+// trolleybuses. ЦГМ's realtime services also use their internal line-type IDs
+// (2=tram, 4=trolleybus) in some EntitySelector payloads. Treat those as
+// compatibility fallbacks only when no exact static GTFS route_type exists.
+// This preserves standard GTFS meanings if route types 2 (rail) or 4 (ferry)
+// are ever added to the Sofia static feed. We intentionally do not alias 1 to
+// bus: static GTFS already uses 1 for metro, so that mapping is ambiguous.
+const ALERT_ROUTE_TYPE_FALLBACKS = Object.freeze({
+  2: 0,
+  4: 11
+});
+
 function buildStopRouteIndex() {
   const index = new Map();
 
@@ -278,11 +290,15 @@ function getSelectorRouteIds(selector) {
   }
 
   if (selector.routeType !== null && selector.routeType !== undefined) {
-    const matches = new Set(
-      routesData
-        .filter(route => Number(route.route_type) === Number(selector.routeType))
-        .map(route => String(route.route_id))
-    );
+    const routeType = Number(selector.routeType);
+    const exactMatches = routesData.filter(route => Number(route.route_type) === routeType);
+    const fallbackType = ALERT_ROUTE_TYPE_FALLBACKS[routeType];
+    const matchingRoutes = exactMatches.length
+      ? exactMatches
+      : (fallbackType === undefined
+        ? []
+        : routesData.filter(route => Number(route.route_type) === fallbackType));
+    const matches = new Set(matchingRoutes.map(route => String(route.route_id)));
     candidates = intersectSets(candidates, matches);
     hasRouteConstraint = true;
   }
@@ -556,6 +572,7 @@ handler.__test = {
   sortAlertsNewestFirst,
   getAlertRecency,
   getSelectorRouteIds,
+  alertRouteTypeFallbacks: ALERT_ROUTE_TYPE_FALLBACKS,
   getWindowStatus,
   parseMessage,
   resetCache() {
