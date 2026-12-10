@@ -34,38 +34,65 @@ function translatedString(text, language = 'bg') {
   return bytesField(1, translation);
 }
 
-function makeFeed({ start, end, routeId = 'A274', stopId = '', tripId = '', header = 'Промяна на маршрута', description = 'Временна организация на движението.', id = 'alert-1' }) {
+function makeAlertEntity({
+  start,
+  end,
+  routeId = 'A274',
+  routeIds = null,
+  stopId = '',
+  tripId = '',
+  header = 'Промяна на маршрута',
+  description = 'Временна организация на движението.',
+  id = 'alert-1',
+  cause = 10,
+  effect = 4,
+  severity = 3
+}) {
   const activePeriod = Buffer.concat([
     ...(start === undefined ? [] : [varintField(1, start)]),
     ...(end === undefined ? [] : [varintField(2, end)])
   ]);
-  const selector = Buffer.concat([
-    ...(routeId ? [bytesField(2, routeId)] : []),
+  const selectedRouteIds = routeIds || (routeId ? [routeId] : []);
+  const selectors = selectedRouteIds.map(selectedRouteId => Buffer.concat([
+    ...(selectedRouteId ? [bytesField(2, selectedRouteId)] : []),
     ...(tripId ? [bytesField(4, bytesField(1, tripId))] : []),
     ...(stopId ? [bytesField(5, stopId)] : [])
-  ]);
+  ]));
+  if (!selectors.length && (tripId || stopId)) {
+    selectors.push(Buffer.concat([
+      ...(tripId ? [bytesField(4, bytesField(1, tripId))] : []),
+      ...(stopId ? [bytesField(5, stopId)] : [])
+    ]));
+  }
   const alert = Buffer.concat([
     bytesField(1, activePeriod),
-    bytesField(5, selector),
-    varintField(6, 10),
-    varintField(7, 4),
+    ...selectors.map(selector => bytesField(5, selector)),
+    varintField(6, cause),
+    varintField(7, effect),
     bytesField(8, translatedString('https://www.sofiatraffic.bg/')),
     bytesField(10, translatedString(header)),
     bytesField(11, translatedString(description)),
-    varintField(14, 3)
+    varintField(14, severity)
   ]);
-  const entity = Buffer.concat([
+  return Buffer.concat([
     bytesField(1, id),
     bytesField(5, alert)
   ]);
+}
+
+function makeFeedFromEntities(entities) {
   const headerMessage = Buffer.concat([
     bytesField(1, '2.0'),
     varintField(3, Math.floor(Date.now() / 1000))
   ]);
   return Buffer.concat([
     bytesField(1, headerMessage),
-    bytesField(2, entity)
+    ...entities.map(entity => bytesField(2, entity))
   ]);
+}
+
+function makeFeed(options) {
+  return makeFeedFromEntities([makeAlertEntity(options)]);
 }
 
 (async () => {
@@ -83,6 +110,40 @@ function makeFeed({ start, end, routeId = 'A274', stopId = '', tripId = '', head
   assert.deepEqual(normalized.alerts[0].routeIds, ['A274']);
   assert.equal(normalized.alerts[0].routes[0].id, 'A274');
   assert.equal(normalized.alerts[0].routes[0].icon, 'assets/icons/bus.svg');
+  assert.deepEqual(normalized.alerts[0].sourceIds, ['alert-1']);
+
+  const otherRoute = require('../data/routes.json').find(route => route.route_id !== 'A274');
+  assert.ok(otherRoute, 'fixture should include a second route for grouping tests');
+  const groupedFeed = makeFeedFromEntities([
+    makeAlertEntity({ start: nowSeconds - 300, end: nowSeconds + 3600, routeId: 'A274', id: 'same-alert-route-1' }),
+    makeAlertEntity({ start: nowSeconds - 300, end: nowSeconds + 3600, routeId: otherRoute.route_id, id: 'same-alert-route-2' })
+  ]);
+  const grouped = handler.__test.normalizeFeed(groupedFeed, now);
+  assert.equal(grouped.alerts.length, 1, 'matching GTFS entities should be grouped as one alert');
+  assert.deepEqual(new Set(grouped.alerts[0].routeIds), new Set(['A274', otherRoute.route_id]));
+  assert.equal(grouped.alerts[0].routes.length, 2, 'one grouped alert should retain both changed lines');
+  assert.deepEqual(grouped.alerts[0].sourceIds, ['same-alert-route-1', 'same-alert-route-2']);
+
+  const oneEntityManyLines = handler.__test.normalizeFeed(
+    makeFeed({
+      start: nowSeconds - 200,
+      end: nowSeconds + 3600,
+      routeId: '',
+      routeIds: ['A274', otherRoute.route_id],
+      id: 'one-entity-many-lines'
+    }),
+    now
+  );
+  assert.equal(oneEntityManyLines.alerts.length, 1);
+  assert.equal(oneEntityManyLines.alerts[0].routes.length, 2, 'one Alert with multiple informed entities should keep all changed lines together');
+
+  const sortedFeed = makeFeedFromEntities([
+    makeAlertEntity({ start: nowSeconds - 900, end: nowSeconds + 3600, routeId: 'A274', id: 'oldest' }),
+    makeAlertEntity({ start: nowSeconds - 100, end: nowSeconds + 3600, routeId: otherRoute.route_id, id: 'newest', header: 'Друга промяна' }),
+    makeAlertEntity({ start: nowSeconds - 500, end: nowSeconds + 3600, routeId: 'A274', id: 'middle', header: 'Трета промяна' })
+  ]);
+  const sorted = handler.__test.normalizeFeed(sortedFeed, now);
+  assert.deepEqual(sorted.alerts.map(alert => alert.id), ['newest', 'middle', 'oldest'], 'newest active alerts should appear first');
 
   const upcoming = handler.__test.normalizeFeed(
     makeFeed({ start: nowSeconds + 600, end: nowSeconds + 3600 }),

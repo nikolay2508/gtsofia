@@ -376,24 +376,88 @@ function normalizeAlert(alert, nowSeconds) {
   };
 }
 
+function getAlertGroupingKey(alert) {
+  // ЦГМ може да публикува едно и също съобщение в отделни FeedEntity записи
+  // за различните засегнати линии. Групираме само съобщения с еднакво
+  // съдържание и еднакъв период, за да не сливаме различни промени.
+  return JSON.stringify({
+    header: alert.header,
+    description: alert.description,
+    url: alert.url,
+    status: alert.status,
+    cause: alert.cause,
+    effect: alert.effect,
+    severity: alert.severity,
+    activePeriods: alert.activePeriods
+  });
+}
+
+function mergeUniqueBy(items, additions, getKey) {
+  const merged = new Map();
+  for (const item of [...(items || []), ...(additions || [])]) {
+    const key = String(getKey(item) ?? '');
+    if (key && !merged.has(key)) merged.set(key, item);
+  }
+  return [...merged.values()];
+}
+
+function groupEquivalentAlerts(alerts) {
+  const groups = new Map();
+
+  for (const alert of alerts) {
+    const key = getAlertGroupingKey(alert);
+    const existing = groups.get(key);
+    if (!existing) {
+      groups.set(key, {
+        ...alert,
+        sourceIds: [...new Set([String(alert.id)])],
+        routeIds: [...new Set(alert.routeIds || [])],
+        routes: mergeUniqueBy([], alert.routes, route => route.id || route.route_id),
+        stopIds: [...new Set(alert.stopIds || [])],
+        stops: mergeUniqueBy([], alert.stops, stop => stop.id || stop.stop_id),
+        informedEntities: [...(alert.informedEntities || [])]
+      });
+      continue;
+    }
+
+    existing.sourceIds = [...new Set([...existing.sourceIds, String(alert.id)])];
+    existing.routeIds = [...new Set([...existing.routeIds, ...(alert.routeIds || [])])];
+    existing.routes = mergeUniqueBy(existing.routes, alert.routes, route => route.id || route.route_id);
+    existing.stopIds = [...new Set([...existing.stopIds, ...(alert.stopIds || [])])];
+    existing.stops = mergeUniqueBy(existing.stops, alert.stops, stop => stop.id || stop.stop_id);
+    existing.informedEntities = [...existing.informedEntities, ...(alert.informedEntities || [])];
+  }
+
+  return [...groups.values()];
+}
+
+function getAlertRecency(alert) {
+  const starts = (alert.activePeriods || [])
+    .map(period => Number(period?.start))
+    .filter(Number.isFinite);
+  return starts.length ? Math.max(...starts) : Number.NEGATIVE_INFINITY;
+}
+
+function sortAlertsNewestFirst(alerts) {
+  const statusOrder = { active: 0, upcoming: 1 };
+  return alerts.sort((left, right) => {
+    // Запазваме активните известия преди предстоящите, но във всяка група
+    // поставяме най-новата промяна (най-късния period.start) най-отпред.
+    const statusDifference = (statusOrder[left.status] ?? 2) - (statusOrder[right.status] ?? 2);
+    if (statusDifference) return statusDifference;
+
+    const recencyDifference = getAlertRecency(right) - getAlertRecency(left);
+    return recencyDifference || String(left.header).localeCompare(String(right.header), 'bg');
+  });
+}
+
 function normalizeFeed(input, now = Date.now()) {
   const decoded = decodeFeedMessage(input);
   const nowSeconds = Math.floor(now / 1000);
-  const alerts = decoded.alerts
+  const normalizedAlerts = decoded.alerts
     .map(alert => normalizeAlert(alert, nowSeconds))
-    .filter(Boolean)
-    .sort((left, right) => {
-      const statusOrder = { active: 0, upcoming: 1 };
-      const statusDifference = statusOrder[left.status] - statusOrder[right.status];
-      if (statusDifference) return statusDifference;
-      const leftStart = left.activePeriods.length
-        ? Math.min(...left.activePeriods.map(period => period.start ?? 0))
-        : 0;
-      const rightStart = right.activePeriods.length
-        ? Math.min(...right.activePeriods.map(period => period.start ?? 0))
-        : 0;
-      return leftStart - rightStart || String(left.header).localeCompare(String(right.header), 'bg');
-    });
+    .filter(Boolean);
+  const alerts = sortAlertsNewestFirst(groupEquivalentAlerts(normalizedAlerts));
 
   return {
     status: 'ok',
@@ -488,6 +552,9 @@ handler.__test = {
   decodeEntitySelector,
   normalizeFeed,
   normalizeAlert,
+  groupEquivalentAlerts,
+  sortAlertsNewestFirst,
+  getAlertRecency,
   getSelectorRouteIds,
   getWindowStatus,
   parseMessage,

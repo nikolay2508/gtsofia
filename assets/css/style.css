@@ -1766,6 +1766,63 @@ SERVICE ALERTS
   margin-top: 30px;
 }
 
+
+/* Homepage alerts: one group per GTFS alert, containing only clickable
+   existing icon + coloured line-pill identities. */
+.service-alert-home-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  min-height: 52px;
+  padding: 10px 2px;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.service-alert-home-line-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color .15s ease, transform .15s ease;
+}
+
+.service-alert-home-line-button:hover {
+  background: #f3f4f6;
+  transform: translateY(-1px);
+}
+
+.service-alert-home-line-button:focus-visible,
+.service-alert-home-general-button:focus-visible {
+  outline: 2px solid #d97706;
+  outline-offset: 3px;
+}
+
+.service-alert-home-line-button .schedule-line-identity {
+  display: inline-flex;
+  align-items: center;
+}
+
+.service-alert-home-general-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #facc15;
+  color: #713f12;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+
 .service-alerts-heading {
   align-items: flex-end;
   gap: 18px;
@@ -1775,30 +1832,13 @@ SERVICE ALERTS
   margin-top: 3px;
 }
 
-.service-alerts-heading p {
-  margin-top: 7px;
-  color: #6b7280;
-  line-height: 1.45;
-}
-
-.service-alerts-count {
-  flex: 0 0 auto;
-  padding: 7px 11px;
-  border-radius: 999px;
-  background: #fef3c7;
-  color: #92400e;
-  font-size: 13px;
-  font-weight: 700;
-}
-
 .service-alerts-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
-  gap: 14px;
-  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 16px;
 }
 
-.service-alert-card,
 .service-alerts-empty,
 .service-alerts-error,
 .service-alerts-loading {
@@ -1809,20 +1849,10 @@ SERVICE ALERTS
   background: #fff;
 }
 
-.service-alert-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  border-left: 4px solid #f59e0b;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .035);
-}
-
-.service-alert-card.is-severe,
 .service-alert-dialog-item.is-severe {
   border-left-color: #dc2626;
 }
 
-.service-alert-card.is-info,
 .service-alert-dialog-item.is-info {
   border-left-color: #3b82f6;
 }
@@ -1860,7 +1890,6 @@ SERVICE ALERTS
   color: #1d4ed8;
 }
 
-.service-alert-card h3,
 .service-alert-dialog-item h3 {
   color: #111827;
   font-size: 18px;
@@ -1890,44 +1919,6 @@ SERVICE ALERTS
 .service-alert-period strong,
 .service-alert-cause strong {
   color: #374151;
-}
-
-.service-alert-card-footer {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 11px;
-  border-top: 1px solid #f1f5f9;
-}
-
-.service-alert-card-footer > span {
-  color: #6b7280;
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.service-alert-details-button,
-.service-alert-retry,
-.service-alert-dialog-done {
-  flex: 0 0 auto;
-  min-height: 36px;
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 9px;
-  background: #111827;
-  color: #fff;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.service-alert-details-button:hover,
-.service-alert-retry:hover,
-.service-alert-dialog-done:hover {
-  background: #374151;
 }
 
 .service-alerts-pagination {
@@ -2173,22 +2164,6 @@ SERVICE ALERTS
     align-items: flex-start;
   }
 
-  .service-alert-card {
-    padding: 15px;
-  }
-
-  .service-alert-card h3 {
-    font-size: 16px;
-  }
-
-  .service-alert-card-footer {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .service-alert-details-button {
-    align-self: flex-end;
-  }
 
   .service-alert-dialog-header,
   .service-alert-dialog-footer {

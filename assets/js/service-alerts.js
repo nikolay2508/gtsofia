@@ -135,14 +135,6 @@
     const totalPages = Math.max(1, Math.ceil(alerts.length / PAGE_SIZE));
     homePage = Math.min(Math.max(1, homePage), totalPages);
 
-    const count = document.getElementById('serviceAlertsCount');
-    if (count) {
-      count.textContent = alerts.length === 1
-        ? '1 известие'
-        : `${alerts.length} известия`;
-      count.hidden = alerts.length === 0;
-    }
-
     if (!alerts.length) {
       list.innerHTML = `
         <div class="service-alerts-empty">
@@ -158,30 +150,32 @@
     const visibleAlerts = alerts.slice(startIndex, startIndex + PAGE_SIZE);
 
     list.innerHTML = visibleAlerts.map(alert => {
-      const severityClass = getSeverityClass(alert);
       const routes = getAlertLines(alert);
-      const routeMarkup = routes.length
-        ? `<div class="service-alert-lines" aria-label="Засегнати линии">${routes.map(lineIdentityHtml).join('')}</div>`
-        : '';
-      const stopsMarkup = Array.isArray(alert.stops) && alert.stops.length
-        ? `<p class="service-alert-stops"><strong>Засегнати спирки:</strong> ${alert.stops.map(stop => escapeHtml(stop.name)).join(', ')}</p>`
-        : '';
+      const uniqueRoutes = [...new Map(
+        routes.map(line => [String(line.id || line.route_id || line.number), line])
+      ).values()];
+      const openLabel = `Отвори известие: ${alert.header || 'Промяна в движението'}`;
+      const routeMarkup = uniqueRoutes.length
+        ? uniqueRoutes.map(line => `
+            <button
+              type="button"
+              class="service-alert-home-line-button"
+              data-service-alert-id="${escapeHtml(alert.id)}"
+              aria-label="${escapeHtml(openLabel)}"
+              title="${escapeHtml(openLabel)}"
+            >${lineIdentityHtml(line)}</button>`).join('')
+        : `
+            <button
+              type="button"
+              class="service-alert-home-general-button"
+              data-service-alert-id="${escapeHtml(alert.id)}"
+              aria-label="${escapeHtml(openLabel)}"
+              title="${escapeHtml(openLabel)}"
+            ><span aria-hidden="true">⚠</span></button>`;
 
-      return `
-        <article class="service-alert-card ${severityClass}">
-          <div class="service-alert-card-topline">
-            <span class="service-alert-effect">${escapeHtml(alert.effectLabel || 'Промяна в обслужването')}</span>
-            <span class="service-alert-status ${alert.status === 'upcoming' ? 'is-upcoming' : ''}">${getStatusLabel(alert.status)}</span>
-          </div>
-          <h3>${escapeHtml(alert.header)}</h3>
-          ${routeMarkup}
-          ${alert.description ? `<p class="service-alert-description">${escapeHtml(alert.description)}</p>` : ''}
-          ${stopsMarkup}
-          <div class="service-alert-card-footer">
-            <span>${escapeHtml(formatPeriod(alert.activePeriods))}</span>
-            <button type="button" class="service-alert-details-button" data-service-alert-id="${escapeHtml(alert.id)}">Подробности</button>
-          </div>
-        </article>`;
+      // Всички линии от един и същ GTFS alert са в общ ред/група.
+      // Видимото съдържание е само съществуващата комбинация icon + pill.
+      return `<div class="service-alert-home-group" role="group" aria-label="${escapeHtml(openLabel)}">${routeMarkup}</div>`;
     }).join('');
 
     renderPagination(alerts.length, totalPages);
