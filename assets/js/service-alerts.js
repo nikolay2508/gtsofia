@@ -34,10 +34,10 @@
   }
 
   const HTML_ENTITIES = Object.freeze({
-    nbsp: ' ',
-    ensp: ' ',
-    emsp: ' ',
-    thinsp: ' ',
+    nbsp: '\u00a0',
+    ensp: '\u2002',
+    emsp: '\u2003',
+    thinsp: '\u2009',
     amp: '&',
     lt: '<',
     gt: '>',
@@ -55,6 +55,17 @@
     copy: '©',
     reg: '®'
   });
+
+  const ALLOWED_ALERT_TAGS = new Set([
+    'b', 'strong', 'i', 'em', 'u', 's', 'del', 'ins', 'span',
+    'p', 'div', 'br', 'hr', 'ul', 'ol', 'li', 'blockquote',
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'small', 'sub', 'sup', 'code'
+  ]);
+  const DROP_ALERT_TAGS_WITH_CONTENT = new Set([
+    'script', 'style', 'iframe', 'object', 'embed', 'svg', 'math',
+    'template', 'noscript', 'textarea', 'title', 'xmp', 'noembed', 'noframes'
+  ]);
+  const VOID_ALERT_TAGS = new Set(['br', 'hr']);
 
   function decodeHtmlEntities(value) {
     return String(value ?? '').replace(/&(#x[\da-f]+|#\d+|[a-z][a-z0-9]+);/gi, (match, reference) => {
@@ -77,12 +88,100 @@
     });
   }
 
+  function serializeSafeAlertNode(node) {
+    if (node.nodeType === 3) return escapeHtml(node.nodeValue || '');
+    if (node.nodeType !== 1) return '';
+
+    const tag = String(node.tagName || '').toLowerCase();
+    if (DROP_ALERT_TAGS_WITH_CONTENT.has(tag)) return '';
+
+    const children = [...node.childNodes].map(serializeSafeAlertNode).join('');
+    if (!ALLOWED_ALERT_TAGS.has(tag)) return children;
+    if (VOID_ALERT_TAGS.has(tag)) return `<${tag}>`;
+    return `<${tag}>${children}</${tag}>`;
+  }
+
+  // Conservative fallback used by the Node.js tests and very old browsers.
+  // It allows only a small formatting whitelist and never copies source attributes.
+  function sanitizeAlertHtmlFallback(value) {
+    const source = decodeHtmlEntities(value);
+    const tokenPattern = /<!--[\s\S]*?-->|<![^>]*>|<\/?([a-z][a-z0-9:-]*)\b[^>]*>/gi;
+    const stack = [];
+    let output = '';
+    let cursor = 0;
+    let suppressedTag = null;
+    let suppressedDepth = 0;
+    let token;
+
+    while ((token = tokenPattern.exec(source)) !== null) {
+      if (!suppressedTag) {
+        output += escapeHtml(decodeHtmlEntities(source.slice(cursor, token.index)));
+      }
+      cursor = tokenPattern.lastIndex;
+
+      const rawToken = token[0];
+      const tag = String(token[1] || '').toLowerCase();
+      if (!tag) continue;
+
+      const isClosing = /^<\s*\//.test(rawToken);
+      const isSelfClosing = /\/\s*>$/.test(rawToken);
+
+      if (suppressedTag) {
+        if (tag === suppressedTag) {
+          if (isClosing) suppressedDepth -= 1;
+          else if (!isSelfClosing) suppressedDepth += 1;
+          if (suppressedDepth <= 0) {
+            suppressedTag = null;
+            suppressedDepth = 0;
+          }
+        }
+        continue;
+      }
+
+      if (DROP_ALERT_TAGS_WITH_CONTENT.has(tag)) {
+        if (!isClosing && !isSelfClosing) {
+          suppressedTag = tag;
+          suppressedDepth = 1;
+        }
+        continue;
+      }
+      if (!ALLOWED_ALERT_TAGS.has(tag)) continue;
+
+      if (VOID_ALERT_TAGS.has(tag)) {
+        if (!isClosing) output += `<${tag}>`;
+        continue;
+      }
+
+      if (isClosing) {
+        const openIndex = stack.lastIndexOf(tag);
+        if (openIndex === -1) continue;
+        while (stack.length > openIndex) output += `</${stack.pop()}>`;
+      } else {
+        output += `<${tag}>`;
+        if (!isSelfClosing) stack.push(tag);
+        else output += `</${tag}>`;
+      }
+    }
+
+    if (!suppressedTag) output += escapeHtml(decodeHtmlEntities(source.slice(cursor)));
+    while (stack.length) output += `</${stack.pop()}>`;
+    return output;
+  }
+
+  function sanitizeAlertHtml(value) {
+    const decodedSource = decodeHtmlEntities(value);
+    if (typeof DOMParser === 'function') {
+      const parsed = new DOMParser().parseFromString(decodedSource, 'text/html');
+      return [...parsed.body.childNodes].map(serializeSafeAlertNode).join('');
+    }
+    return sanitizeAlertHtmlFallback(value);
+  }
+
   function sanitizeAlertText(value) {
-    return decodeHtmlEntities(value)
-      .replace(/<\s*(script|style)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ')
-      .replace(/<\s*br\b[^>]*\/?\s*>/gi, '\n')
-      .replace(/<\s*\/\s*(p|div|li|tr|h[1-6]|ul|ol|blockquote)\s*>/gi, '\n')
-      .replace(/<\s*[^>]+>/g, '')
+    return decodeHtmlEntities(sanitizeAlertHtml(value)
+      .replace(/<\s*br\s*>/gi, '\n')
+      .replace(/<\s*\/(p|div|li|tr|h[1-6]|ul|ol|blockquote)\s*>/gi, '\n')
+      .replace(/<[^>]*>/g, ''))
       .replace(/\u00a0/g, ' ')
       .replace(/\r\n?/g, '\n')
       .replace(/[ \t\f\v]+/g, ' ')
@@ -390,12 +489,12 @@
 
   function renderDialogAlert(alert) {
     const routesMarkup = renderGroupedLines(getAlertLines(alert));
-    const header = sanitizeAlertText(alert.header);
-    const description = sanitizeAlertText(alert.description);
+    const header = sanitizeAlertHtml(alert.header);
+    const description = sanitizeAlertHtml(alert.description);
     const messageMarkup = `
       <div class="service-alert-message">
-        ${header ? `<h2>${escapeHtml(header)}</h2>` : ''}
-        ${description ? `<p>${escapeHtml(description)}</p>` : ''}
+        ${header ? `<h2>${header}</h2>` : ''}
+        ${description ? `<div class="service-alert-message-body">${description}</div>` : ''}
       </div>`;
 
     const periodsMarkup = `
@@ -494,6 +593,7 @@
     refresh: () => loadAlerts({ forceRefresh: true }),
     getLastUpdatedAt: () => lastUpdatedAt,
     sanitizeText: sanitizeAlertText,
+    sanitizeHtml: sanitizeAlertHtml,
     formatDate,
     groupRoutesByTransport
   });

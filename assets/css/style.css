@@ -2125,12 +2125,47 @@ SERVICE ALERTS
   letter-spacing: -.015em;
 }
 
-.service-alert-message p {
-  margin: 0;
+.service-alert-message-body {
   color: #4b5563;
   font-size: 14px;
   line-height: 1.55;
+  overflow-wrap: anywhere;
   white-space: pre-line;
+}
+
+.service-alert-message-body p {
+  margin: 0 0 8px;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.service-alert-message-body > :last-child {
+  margin-bottom: 0;
+}
+
+.service-alert-message-body ul,
+.service-alert-message-body ol {
+  margin: 0 0 8px;
+  padding-left: 1.4em;
+}
+
+.service-alert-message-body blockquote {
+  margin: 0 0 8px;
+  padding-left: 12px;
+  border-left: 3px solid #d1d5db;
+}
+
+.service-alert-message-body h1,
+.service-alert-message-body h2,
+.service-alert-message-body h3,
+.service-alert-message-body h4,
+.service-alert-message-body h5,
+.service-alert-message-body h6 {
+  margin: 0 0 8px;
+  color: #4b5563;
+  font-size: 15px;
+  line-height: 1.4;
 }
 
 .service-alert-dialog-periods {
