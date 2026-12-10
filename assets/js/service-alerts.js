@@ -21,57 +21,109 @@
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
 
-  function formatPeriod(periods) {
-    const validPeriods = (periods || []).filter(period => period && (period.start || period.end));
-    if (!validPeriods.length) return 'Докато известието е активно от ЦГМ';
+  function formatDateTime(timestamp) {
+    const numericTimestamp = Number(timestamp);
+    if (!Number.isFinite(numericTimestamp)) return '—';
 
-    const formatDate = timestamp => new Intl.DateTimeFormat('bg-BG', {
+    return new Intl.DateTimeFormat('bg-BG', {
       timeZone: SOFIA_TIME_ZONE,
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
-    }).format(new Date(timestamp * 1000));
-
-    return validPeriods.map(period => {
-      if (period.start && period.end) {
-        return `${formatDate(period.start)} – ${formatDate(period.end)}`;
-      }
-      if (period.start) return `От ${formatDate(period.start)}`;
-      return `До ${formatDate(period.end)}`;
-    }).join('; ');
+    }).format(new Date(numericTimestamp * 1000));
   }
 
-  function getStatusLabel(status) {
-    return status === 'upcoming' ? 'Предстояща' : 'Активна';
-  }
+  function getPeriodValues(periods, field) {
+    const values = [];
+    const seen = new Set();
 
-  function safeExternalUrl(value) {
-    try {
-      const url = new URL(String(value || ''), window.location.href);
-      return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
-    } catch (_) {
-      return '';
+    for (const period of Array.isArray(periods) ? periods : []) {
+      const timestamp = period?.[field];
+      if (timestamp === null || timestamp === undefined || timestamp === '') continue;
+      const key = String(timestamp);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      values.push(formatDateTime(timestamp));
     }
+
+    return values.length ? values : ['—'];
   }
 
-  function getSeverityClass(alert) {
-    const effect = Number(alert?.effect);
-    const severity = Number(alert?.severity);
-    if (severity >= 4 || effect === 1) return 'is-severe';
-    if (severity === 3 || effect === 2 || effect === 3 || effect === 4 || effect === 9 || effect === 11) return 'is-warning';
-    return 'is-info';
+  function renderPeriodCell(periods, field) {
+    return getPeriodValues(periods, field)
+      .map(value => `<span class="service-alert-date-value">${escapeHtml(value)}</span>`)
+      .join('');
   }
 
-  function lineIdentityHtml(line) {
-    const renderer = window.GTSofiaLineIdentity;
-    if (!renderer?.lineIdentityHtml) return escapeHtml(line?.number || '');
-    return renderer.lineIdentityHtml(line);
+  function renderDialogPeriods(periods, field) {
+    return getPeriodValues(periods, field)
+      .map(value => `<span>${escapeHtml(value)}</span>`)
+      .join('<br>');
   }
 
   function getAlertLines(alert) {
     return Array.isArray(alert?.routes) ? alert.routes : [];
+  }
+
+  function groupRoutesByTransport(routes) {
+    const groups = new Map();
+
+    for (const line of Array.isArray(routes) ? routes : []) {
+      // Keep icon variants separate (for example, regular and night buses),
+      // so every displayed group has exactly one correct transport icon.
+      const type = String(line?.type || 'other');
+      const icon = String(line?.icon || '');
+      const key = `${type}|${icon}`;
+      if (!groups.has(key)) groups.set(key, { type, icon, lines: [] });
+      groups.get(key).lines.push(line);
+    }
+
+    return [...groups.values()];
+  }
+
+  function lineIconHtml(line) {
+    const renderer = window.GTSofiaLineIdentity;
+    return renderer?.lineIconHtml ? renderer.lineIconHtml(line) : '';
+  }
+
+  function linePillHtml(line) {
+    const renderer = window.GTSofiaLineIdentity;
+    if (renderer?.linePillHtml) return renderer.linePillHtml(line);
+    return `<span class="schedule-line-pill">${escapeHtml(line?.number || '—')}</span>`;
+  }
+
+  function renderGroupedLines(routes, options = {}) {
+    const groups = groupRoutesByTransport(routes);
+    if (!groups.length) return '';
+
+    return groups.map(group => {
+      const icon = lineIconHtml(group.lines[0]);
+      const pills = group.lines.map(line => {
+        const pill = linePillHtml(line);
+        if (!options.clickable) {
+          return `<span class="service-alert-static-line">${pill}</span>`;
+        }
+
+        const alertId = escapeHtml(options.alertId || '');
+        const number = escapeHtml(line?.number || 'линия');
+        return `
+          <button
+            type="button"
+            class="service-alert-home-line-button"
+            data-service-alert-id="${alertId}"
+            aria-label="Отвори известието за линия ${number}"
+            title="Отвори известието за линия ${number}"
+          >${pill}</button>`;
+      }).join('');
+
+      return `
+        <div class="service-alert-transport-row">
+          ${icon}
+          <div class="service-alert-route-pills">${pills}</div>
+        </div>`;
+    }).join('');
   }
 
   function indexAlerts(data) {
@@ -138,9 +190,7 @@
     if (!alerts.length) {
       list.innerHTML = `
         <div class="service-alerts-empty">
-          <span class="service-alerts-empty-icon" aria-hidden="true">✓</span>
           <strong>Няма активни или предстоящи промени</strong>
-          <span>Към момента ЦГМ не публикува актуални известия.</span>
         </div>`;
       renderPagination(0, 1);
       return;
@@ -149,34 +199,36 @@
     const startIndex = (homePage - 1) * PAGE_SIZE;
     const visibleAlerts = alerts.slice(startIndex, startIndex + PAGE_SIZE);
 
-    list.innerHTML = visibleAlerts.map(alert => {
-      const routes = getAlertLines(alert);
-      const uniqueRoutes = [...new Map(
-        routes.map(line => [String(line.id || line.route_id || line.number), line])
-      ).values()];
-      const openLabel = `Отвори известие: ${alert.header || 'Промяна в движението'}`;
-      const routeMarkup = uniqueRoutes.length
-        ? uniqueRoutes.map(line => `
-            <button
-              type="button"
-              class="service-alert-home-line-button"
-              data-service-alert-id="${escapeHtml(alert.id)}"
-              aria-label="${escapeHtml(openLabel)}"
-              title="${escapeHtml(openLabel)}"
-            >${lineIdentityHtml(line)}</button>`).join('')
-        : `
-            <button
-              type="button"
-              class="service-alert-home-general-button"
-              data-service-alert-id="${escapeHtml(alert.id)}"
-              aria-label="${escapeHtml(openLabel)}"
-              title="${escapeHtml(openLabel)}"
-            ><span aria-hidden="true">⚠</span></button>`;
+    const rows = visibleAlerts.map(alert => {
+      const routeMarkup = renderGroupedLines(getAlertLines(alert), {
+        clickable: true,
+        alertId: alert.id
+      });
+      const linesMarkup = routeMarkup
+        ? `<div class="service-alert-transport-groups">${routeMarkup}</div>`
+        : `<button type="button" class="service-alert-home-general-button" data-service-alert-id="${escapeHtml(alert.id)}" aria-label="Отвори общо известие" title="Отвори общо известие">⚠</button>`;
 
-      // Всички линии от един и същ GTFS alert са в общ ред/група.
-      // Видимото съдържание е само съществуващата комбинация icon + pill.
-      return `<div class="service-alert-home-group" role="group" aria-label="${escapeHtml(openLabel)}">${routeMarkup}</div>`;
+      return `
+        <tr>
+          <td class="service-alert-start-cell">${renderPeriodCell(alert.activePeriods, 'start')}</td>
+          <td class="service-alert-end-cell">${renderPeriodCell(alert.activePeriods, 'end')}</td>
+          <td class="service-alert-lines-cell">${linesMarkup}</td>
+        </tr>`;
     }).join('');
+
+    list.innerHTML = `
+      <div class="service-alert-table-wrap">
+        <table class="service-alert-table">
+          <thead>
+            <tr>
+              <th scope="col">В сила от</th>
+              <th scope="col">В сила до</th>
+              <th scope="col">Променени линии</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
 
     renderPagination(alerts.length, totalPages);
   }
@@ -280,20 +332,10 @@
     dialog = document.createElement('dialog');
     dialog.id = 'serviceAlertDialog';
     dialog.className = 'service-alert-dialog';
-    dialog.setAttribute('aria-labelledby', 'serviceAlertDialogTitle');
+    dialog.setAttribute('aria-label', 'Известие за промяна в движението');
     dialog.innerHTML = `
-      <div class="service-alert-dialog-header">
-        <div>
-          <span class="home-section-kicker">ЦГМ · GTFS-Realtime</span>
-          <h2 id="serviceAlertDialogTitle">Известие</h2>
-        </div>
-        <button type="button" class="service-alert-dialog-close" data-service-alert-close aria-label="Затвори">×</button>
-      </div>
-      <div class="service-alert-dialog-content" id="serviceAlertDialogContent"></div>
-      <div class="service-alert-dialog-footer">
-        <span>Източник: ЦГМ · Лиценз CC BY 4.0</span>
-        <button type="button" class="service-alert-dialog-done" data-service-alert-close>Затвори</button>
-      </div>`;
+      <button type="button" class="service-alert-dialog-close" data-service-alert-close aria-label="Затвори">×</button>
+      <div class="service-alert-dialog-content" id="serviceAlertDialogContent"></div>`;
     document.body.appendChild(dialog);
 
     dialog.addEventListener('click', event => {
@@ -302,41 +344,33 @@
     return dialog;
   }
 
-  function openAlertsDialog(alertList, title = 'Известие') {
+  function renderDialogAlert(alert) {
+    const routesMarkup = renderGroupedLines(getAlertLines(alert));
+    const messageMarkup = `
+      <div class="service-alert-message">
+        ${alert.header ? `<h2>${escapeHtml(alert.header)}</h2>` : ''}
+        ${alert.description ? `<p>${escapeHtml(alert.description)}</p>` : ''}
+      </div>`;
+
+    const periodsMarkup = `
+      <div class="service-alert-dialog-periods">
+        <div><span>В сила от</span><strong>${renderDialogPeriods(alert.activePeriods, 'start')}</strong></div>
+        <div><span>В сила до</span><strong>${renderDialogPeriods(alert.activePeriods, 'end')}</strong></div>
+      </div>`;
+
+    return `
+      <section class="service-alert-dialog-item">
+        ${routesMarkup ? `<div class="service-alert-dialog-lines">${routesMarkup}</div>` : ''}
+        ${messageMarkup}
+        ${periodsMarkup}
+      </section>`;
+  }
+
+  function openAlertsDialog(alertList) {
     if (!alertList?.length) return;
     const dialog = ensureDialog();
-    const titleElement = dialog.querySelector('#serviceAlertDialogTitle');
     const content = dialog.querySelector('#serviceAlertDialogContent');
-    titleElement.textContent = alertList.length === 1 ? alertList[0].header : title;
-
-    content.innerHTML = alertList.map(alert => {
-      const routes = getAlertLines(alert);
-      const routeMarkup = routes.length
-        ? `<div class="service-alert-lines">${routes.map(lineIdentityHtml).join('')}</div>`
-        : '';
-      const stopsMarkup = Array.isArray(alert.stops) && alert.stops.length
-        ? `<div class="service-alert-dialog-stops"><strong>Засегнати спирки</strong><ul>${alert.stops.map(stop => `<li>${escapeHtml(stop.name)}</li>`).join('')}</ul></div>`
-        : '';
-      const sourceUrl = safeExternalUrl(alert.url);
-      const linkMarkup = sourceUrl
-        ? `<a class="service-alert-source-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Допълнителна информация от ЦГМ ↗</a>`
-        : '';
-
-      return `
-        <article class="service-alert-dialog-item ${getSeverityClass(alert)}">
-          <div class="service-alert-card-topline">
-            <span class="service-alert-effect">${escapeHtml(alert.effectLabel || 'Промяна в обслужването')}</span>
-            <span class="service-alert-status ${alert.status === 'upcoming' ? 'is-upcoming' : ''}">${getStatusLabel(alert.status)}</span>
-          </div>
-          <h3>${escapeHtml(alert.header)}</h3>
-          ${routeMarkup}
-          ${alert.description ? `<p class="service-alert-description">${escapeHtml(alert.description)}</p>` : ''}
-          ${stopsMarkup}
-          <p class="service-alert-period"><strong>Период:</strong> ${escapeHtml(formatPeriod(alert.activePeriods))}</p>
-          <p class="service-alert-cause"><strong>Причина:</strong> ${escapeHtml(alert.causeLabel || 'Не е посочена')}</p>
-          ${linkMarkup}
-        </article>`;
-    }).join('');
+    content.innerHTML = alertList.map(renderDialogAlert).join('');
 
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
@@ -348,7 +382,7 @@
       event.preventDefault();
       event.stopPropagation();
       const routeAlerts = alertsByRouteId.get(String(indicator.dataset.serviceAlertRoute)) || [];
-      openAlertsDialog(routeAlerts, `Известия за линия ${indicator.dataset.lineNumber || ''}`.trim());
+      openAlertsDialog(routeAlerts);
       return;
     }
 

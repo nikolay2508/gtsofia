@@ -1766,34 +1766,125 @@ SERVICE ALERTS
   margin-top: 30px;
 }
 
+.service-alerts-heading {
+  align-items: flex-end;
+  gap: 18px;
+}
 
-/* Homepage alerts: one group per GTFS alert, containing only clickable
-   existing icon + coloured line-pill identities. */
-.service-alert-home-group {
+.service-alerts-heading h2 {
+  margin-top: 3px;
+}
+
+.service-alerts-list {
+  width: 100%;
+  min-width: 0;
+  margin-top: 16px;
+}
+
+.service-alert-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(17, 24, 39, .035);
+}
+
+.service-alert-table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: auto;
+}
+
+.service-alert-table th,
+.service-alert-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #eef0f3;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.service-alert-table th {
+  background: #f9fafb;
+  color: #4b5563;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.service-alert-table th:first-child {
+  border-top-left-radius: 15px;
+}
+
+.service-alert-table th:last-child {
+  border-top-right-radius: 15px;
+}
+
+.service-alert-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.service-alert-start-cell,
+.service-alert-end-cell {
+  width: 175px;
+  color: #374151;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.service-alert-date-value {
+  display: block;
+  line-height: 1.55;
+}
+
+.service-alert-lines-cell {
+  min-width: 240px;
+}
+
+.service-alert-transport-groups {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.service-alert-transport-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.service-alert-transport-row .schedule-line-icon {
+  flex: 0 0 30px;
+}
+
+.service-alert-route-pills {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
-  min-height: 52px;
-  padding: 10px 2px;
-  border-bottom: 1px solid #eef0f3;
+  gap: 6px;
+  min-width: 0;
 }
 
 .service-alert-home-line-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px;
+  padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: 6px;
   background: transparent;
   cursor: pointer;
-  transition: background-color .15s ease, transform .15s ease;
+  transition: transform .15s ease, box-shadow .15s ease;
 }
 
 .service-alert-home-line-button:hover {
-  background: #f3f4f6;
   transform: translateY(-1px);
+  box-shadow: 0 2px 7px rgba(17, 24, 39, .16);
 }
 
 .service-alert-home-line-button:focus-visible,
@@ -1802,7 +1893,7 @@ SERVICE ALERTS
   outline-offset: 3px;
 }
 
-.service-alert-home-line-button .schedule-line-identity {
+.service-alert-static-line {
   display: inline-flex;
   align-items: center;
 }
@@ -1822,103 +1913,38 @@ SERVICE ALERTS
   cursor: pointer;
 }
 
-
-.service-alerts-heading {
-  align-items: flex-end;
-  gap: 18px;
-}
-
-.service-alerts-heading h2 {
-  margin-top: 3px;
-}
-
-.service-alerts-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  margin-top: 16px;
-}
-
 .service-alerts-empty,
 .service-alerts-error,
 .service-alerts-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   min-width: 0;
   padding: 18px;
   border: 1px solid #e5e7eb;
   border-radius: 16px;
   background: #fff;
-}
-
-.service-alert-dialog-item.is-severe {
-  border-left-color: #dc2626;
-}
-
-.service-alert-dialog-item.is-info {
-  border-left-color: #3b82f6;
-}
-
-.service-alert-card-topline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.service-alert-effect,
-.service-alert-status {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  width: fit-content;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #fef3c7;
-  color: #92400e;
-  font-size: 11px;
-  line-height: 1.2;
-  font-weight: 700;
-}
-
-.service-alert-status {
-  background: #dcfce7;
-  color: #166534;
-  white-space: nowrap;
-}
-
-.service-alert-status.is-upcoming {
-  background: #dbeafe;
-  color: #1d4ed8;
-}
-
-.service-alert-dialog-item h3 {
-  color: #111827;
-  font-size: 18px;
-  line-height: 1.3;
-  letter-spacing: -.015em;
-}
-
-.service-alert-lines {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px 13px;
-  padding: 2px 8px 4px 0;
-}
-
-.service-alert-description,
-.service-alert-stops {
-  margin: 0;
-  color: #4b5563;
+  color: #6b7280;
   font-size: 14px;
-  line-height: 1.5;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
+  line-height: 1.45;
 }
 
-.service-alert-stops strong,
-.service-alert-period strong,
-.service-alert-cause strong {
+.service-alerts-empty strong,
+.service-alerts-error strong {
+  color: #111827;
+  font-size: 15px;
+}
+
+.service-alert-retry {
+  padding: 7px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
   color: #374151;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .service-alerts-pagination {
@@ -1973,40 +1999,7 @@ SERVICE ALERTS
   text-align: right;
 }
 
-.service-alerts-loading,
-.service-alerts-empty,
-.service-alerts-error {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  color: #6b7280;
-  font-size: 14px;
-  line-height: 1.45;
-}
-
-.service-alerts-empty strong,
-.service-alerts-error strong {
-  color: #111827;
-  font-size: 15px;
-}
-
-.service-alerts-empty-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: #dcfce7;
-  color: #166534;
-  font-size: 17px;
-  font-weight: 800;
-}
-
-/* The indicator is a separate button layered on the existing icon + pill.
-   The line's own icon and pill markup are always produced by line-identity.js. */
+/* Small warning control added beside the existing line identity. */
 .schedule-line-identity {
   position: relative;
 }
@@ -2046,11 +2039,15 @@ SERVICE ALERTS
   transform: translateY(-.5px);
 }
 
+/* Minimal alert dialog: changed lines, message, and validity dates only. */
 .service-alert-dialog {
-  width: min(680px, calc(100vw - 28px));
-  max-width: 680px;
-  max-height: min(82vh, 760px);
+  position: fixed;
+  width: min(580px, calc(100vw - 28px));
+  max-width: 580px;
+  max-height: min(82vh, 720px);
+  margin: auto;
   padding: 0;
+  overflow: visible;
   border: 0;
   border-radius: 18px;
   background: #fff;
@@ -2063,100 +2060,108 @@ SERVICE ALERTS
   backdrop-filter: blur(2px);
 }
 
-.service-alert-dialog-header,
-.service-alert-dialog-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 18px 20px;
-}
-
-.service-alert-dialog-header {
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.service-alert-dialog-header h2 {
-  margin-top: 4px;
-  color: #111827;
-  font-size: 20px;
-}
-
 .service-alert-dialog-close {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
   background: #f3f4f6;
   color: #374151;
-  font-size: 25px;
+  font: inherit;
+  font-size: 23px;
+  line-height: 1;
   cursor: pointer;
 }
 
+.service-alert-dialog-close:hover {
+  background: #e5e7eb;
+}
+
 .service-alert-dialog-content {
-  display: grid;
-  gap: 12px;
-  max-height: 58vh;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-height: min(82vh, 720px);
   overflow-y: auto;
-  padding: 18px 20px;
+  padding: 26px 24px 22px;
 }
 
 .service-alert-dialog-item {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid #e5e7eb;
-  border-left: 4px solid #f59e0b;
-  border-radius: 13px;
+  gap: 18px;
+  min-width: 0;
 }
 
-.service-alert-dialog-item.is-severe {
-  border-left-color: #dc2626;
-}
-
-.service-alert-dialog-item.is-info {
-  border-left-color: #3b82f6;
-}
-
-.service-alert-period,
-.service-alert-cause {
-  margin: 0;
-  color: #6b7280;
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.service-alert-dialog-stops {
-  color: #4b5563;
-  font-size: 13px;
-}
-
-.service-alert-dialog-stops ul {
-  margin: 6px 0 0 18px;
-  padding: 0;
-}
-
-.service-alert-source-link {
-  width: fit-content;
-  color: #1d4ed8;
-  font-size: 13px;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.service-alert-source-link:hover {
-  text-decoration: underline;
-}
-
-.service-alert-dialog-footer {
+.service-alert-dialog-item + .service-alert-dialog-item {
+  padding-top: 18px;
   border-top: 1px solid #e5e7eb;
-  color: #9ca3af;
-  font-size: 11px;
+}
+
+.service-alert-dialog-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.service-alert-message {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+
+.service-alert-message h2 {
+  color: #111827;
+  font-size: 18px;
+  line-height: 1.3;
+  letter-spacing: -.015em;
+}
+
+.service-alert-message p {
+  margin: 0;
+  color: #4b5563;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.service-alert-dialog-periods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.service-alert-dialog-periods > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.service-alert-dialog-periods span {
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.service-alert-dialog-periods strong {
+  color: #374151;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 640px) {
@@ -2164,18 +2169,21 @@ SERVICE ALERTS
     align-items: flex-start;
   }
 
+  .service-alert-table-wrap {
+    border-radius: 12px;
+  }
 
-  .service-alert-dialog-header,
-  .service-alert-dialog-footer {
-    padding: 15px;
+  .service-alert-table th,
+  .service-alert-table td {
+    padding: 12px;
   }
 
   .service-alert-dialog-content {
-    padding: 14px;
+    padding: 24px 18px 18px;
   }
 
-  .service-alert-dialog-footer {
-    align-items: flex-start;
-    flex-direction: column;
+  .service-alert-dialog-periods {
+    grid-template-columns: 1fr;
+    gap: 10px;
   }
 }

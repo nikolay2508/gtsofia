@@ -28,25 +28,28 @@
       </span>`;
   }
 
-  function lineIdentityHtml(line = {}) {
-    const icon = line.icon
-      ? `
-        <span class="schedule-line-icon">
-          <img src="${escapeHtml(line.icon)}" alt="" aria-hidden="true" />
-        </span>`
-      : '';
-    const routeId = escapeHtml(line.id || line.route_id || '');
+  function lineIconHtml(line = {}) {
+    if (!line.icon) return '';
 
+    return `
+      <span class="schedule-line-icon">
+        <img src="${escapeHtml(line.icon)}" alt="" aria-hidden="true" />
+      </span>`;
+  }
+
+  function lineIdentityHtml(line = {}) {
+    const routeId = escapeHtml(line.id || line.route_id || '');
 
     return `
       <span class="schedule-line-identity"${routeId ? ` data-route-id="${routeId}"` : ''}>
-        ${icon}
+        ${lineIconHtml(line)}
         ${linePillHtml(line)}
       </span>`;
   }
 
   global.GTSofiaLineIdentity = Object.freeze({
     escapeHtml,
+    lineIconHtml,
     linePillHtml,
     lineIdentityHtml
   });

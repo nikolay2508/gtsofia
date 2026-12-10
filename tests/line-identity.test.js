@@ -25,6 +25,7 @@ const line = {
 const identity = renderer.lineIdentityHtml(line);
 assert.match(identity, /schedule-line-icon/);
 assert.match(identity, /assets\/icons\/bus\.svg/);
+assert.match(renderer.lineIconHtml(line), /assets\/icons\/bus\.svg/);
 assert.match(identity, /schedule-line-pill/);
 assert.match(identity, />\s*806\s*</);
 assert.match(identity, /data-route-id="A274"/);
