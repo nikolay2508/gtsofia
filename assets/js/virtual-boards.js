@@ -1218,28 +1218,11 @@
         continue;
       }
 
-      const clickTarget =
-        L.circleMarker(
-          [lat, lon],
-          {
-            radius: 16,
-            weight: 0,
-            stroke: false,
-            fillColor:
-              "#111827",
-            fillOpacity:
-              0.01,
-            renderer,
-            pane:
-              "markerPane"
-          }
-        );
-
       const marker =
         L.circleMarker(
           [lat, lon],
           {
-            radius: 7,
+            radius: 16,
             weight: 2,
             color:
               "#ffffff",
@@ -1266,34 +1249,15 @@
         }
       );
 
-      clickTarget.bindTooltip(
-        stopTooltip,
-        {
-          direction:
-            "top",
-          offset:
-            [0, -12]
-        }
-      );
-
       const select =
         () =>
           selectStopOnMap(
             stop
           );
 
-      clickTarget.on(
-        "click",
-        select
-      );
-
       marker.on(
         "click",
         select
-      );
-
-      clickTarget.addTo(
-        stopMarkers
       );
 
       marker.addTo(
