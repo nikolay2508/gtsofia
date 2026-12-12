@@ -1222,7 +1222,7 @@
         L.circleMarker(
           [lat, lon],
           {
-            radius: 16,
+            radius: 12,
             weight: 2,
             color:
               "#ffffff",
