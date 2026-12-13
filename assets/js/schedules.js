@@ -110,13 +110,43 @@ function lineIdentityHtml(line) {
     </span>`;
 }
 
-function renderLineDropdown() {
-  const menu =
-    document.getElementById(
-      "lineDropdownMenu"
-    );
+function setupNativeLineSelect() {
+  const dropdown =
+    document.getElementById("lineDropdown");
 
-  menu.innerHTML = "";
+  if (!dropdown) {
+    return;
+  }
+
+  const select =
+    document.createElement("select");
+
+  select.id = "lineSelect";
+  select.className = "schedule-native-select";
+  select.disabled = true;
+  select.innerHTML =
+    '<option value="" selected disabled>Изберете линия…</option>';
+
+  const label =
+    dropdown.parentElement?.querySelector("label");
+
+  if (label) {
+    label.htmlFor = select.id;
+  }
+
+  dropdown.replaceWith(select);
+}
+
+function renderLineDropdown() {
+  const select =
+    document.getElementById("lineSelect");
+
+  if (!select) {
+    return;
+  }
+
+  select.innerHTML =
+    '<option value="" selected disabled>Изберете линия…</option>';
 
   for (const groupDefinition of lineGroups) {
     const lines =
@@ -142,82 +172,26 @@ function renderLineDropdown() {
     }
 
     const group =
-      document.createElement(
-        "div"
-      );
+      document.createElement("optgroup");
 
-    group.className =
-      "schedule-dropdown-group";
-
-    group.innerHTML = `
-      <div class="schedule-dropdown-group-title">
-        ${groupDefinition.label}
-      </div>`;
+    group.label =
+      groupDefinition.label;
 
     for (const line of lines) {
-      const item =
-        document.createElement(
-          "button"
-        );
+      const option =
+        document.createElement("option");
 
-      item.type = "button";
+      option.value = String(line.id);
+      option.textContent = String(line.number ?? "");
 
-      item.className =
-        "schedule-line-option";
-
-      item.innerHTML = `
-        ${lineIdentityHtml(line)}
-        <span class="schedule-option-arrow">›</span>`;
-
-      item.addEventListener(
-        "click",
-        () =>
-          selectScheduleLine(line)
-      );
-
-      group.appendChild(item);
+      group.appendChild(option);
     }
 
-    menu.appendChild(group);
+    select.appendChild(group);
   }
-}
 
-function openLineDropdown() {
-  const button =
-    document.getElementById(
-      "lineDropdownButton"
-    );
-
-  const menu =
-    document.getElementById(
-      "lineDropdownMenu"
-    );
-
-  const isOpen =
-    !menu.hidden;
-
-  menu.hidden =
-    isOpen;
-
-  button.setAttribute(
-    "aria-expanded",
-    String(!isOpen)
-  );
-}
-
-function closeLineDropdown() {
-  document.getElementById(
-    "lineDropdownMenu"
-  ).hidden = true;
-
-  document
-    .getElementById(
-      "lineDropdownButton"
-    )
-    .setAttribute(
-      "aria-expanded",
-      "false"
-    );
+  select.disabled =
+    select.options.length <= 1;
 }
 
 function selectScheduleLine(line) {
@@ -231,45 +205,12 @@ function selectScheduleLine(line) {
   selectedStopIndex = 0;
   selectedCourse = null;
 
-  closeLineDropdown();
+  const lineSelect =
+    document.getElementById("lineSelect");
 
-  const button =
-    document.getElementById(
-      "lineDropdownButton"
-    );
-
-  button
-    .querySelector(
-      ".schedule-placeholder"
-    )
-    ?.remove();
-
-  button
-    .querySelector(
-      ".schedule-selected-line"
-    )
-    ?.remove();
-
-  const chevron =
-    button.querySelector(
-      ".schedule-chevron"
-    );
-
-  const selected =
-    document.createElement(
-      "span"
-    );
-
-  selected.className =
-    "schedule-selected-line";
-
-  selected.innerHTML =
-    lineIdentityHtml(line);
-
-  button.insertBefore(
-    selected,
-    chevron
-  );
+  if (lineSelect) {
+    lineSelect.value = String(line.id);
+  }
 
   renderDirections();
   renderSchedule();
@@ -1137,31 +1078,21 @@ document.addEventListener(
   "DOMContentLoaded",
   () => {
 
+    setupNativeLineSelect();
+
     document
-      .getElementById(
-        "lineDropdownButton"
-      )
+      .getElementById("lineSelect")
       .addEventListener(
-        "click",
-        openLineDropdown
-      );
+        "change",
+        event => {
+          const line =
+            scheduleLines.find(
+              item => String(item.id) === event.target.value
+            );
 
-    document.addEventListener(
-      "click",
-      event => {
-
-        if (
-          !event.target.closest(
-            "#lineDropdown"
-          )
-        ) {
-
-          closeLineDropdown();
-
+          selectScheduleLine(line);
         }
-
-      }
-    );
+      );
 
     document
       .getElementById(
