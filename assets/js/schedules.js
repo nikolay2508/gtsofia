@@ -6,13 +6,13 @@ let selectedDayType = "weekday";
 let selectedCourse = null;
 
 const lineGroups = [
-  { type: "metro", subtype: "", label: "Метролинии", optionLabel: "Метро" },
+  { type: "metro", subtype: "", label: "Метролинии", optionLabel: "Метролиния" },
   { type: "tram", subtype: "", label: "Трамваи", optionLabel: "Трамвай" },
   { type: "trolley", subtype: "", label: "Тролейбуси", optionLabel: "Тролейбус" },
   { type: "bus", subtype: "", label: "Автобуси", optionLabel: "Автобус" },
-  { type: "bus", subtype: "school", label: "Училищни автобуси", optionLabel: "Училищен автобус" },
-  { type: "bus", subtype: "temporary", label: "Заместващи автобуси", optionLabel: "Заместващ автобус" },
-  { type: "bus", subtype: "night", label: "Нощни автобуси", optionLabel: "Нощен автобус" }
+  { type: "bus", subtype: "school", label: "Училищни автобуси", optionLabel: "Автобус" },
+  { type: "bus", subtype: "temporary", label: "Заместващи автобуси", optionLabel: "Автобус" },
+  { type: "bus", subtype: "night", label: "Нощни автобуси", optionLabel: "Автобус" }
 ];
 
 function escapeHtml(value) {
