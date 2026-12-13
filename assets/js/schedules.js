@@ -6,13 +6,13 @@ let selectedDayType = "weekday";
 let selectedCourse = null;
 
 const lineGroups = [
-  { type: "metro", subtype: "", label: "Метролинии", optionLabel: "Метролиния" },
-  { type: "tram", subtype: "", label: "Трамваи", optionLabel: "Трамвай" },
-  { type: "trolley", subtype: "", label: "Тролейбуси", optionLabel: "Тролейбус" },
-  { type: "bus", subtype: "", label: "Автобуси", optionLabel: "Автобус" },
-  { type: "bus", subtype: "school", label: "Училищни автобуси", optionLabel: "Автобус" },
-  { type: "bus", subtype: "temporary", label: "Заместващи автобуси", optionLabel: "Автобус" },
-  { type: "bus", subtype: "night", label: "Нощни автобуси", optionLabel: "Автобус" }
+  { type: "metro", subtype: "", label: "Метролинии" },
+  { type: "tram", subtype: "", label: "Трамваи" },
+  { type: "trolley", subtype: "", label: "Тролейбуси" },
+  { type: "bus", subtype: "", label: "Автобуси" },
+  { type: "bus", subtype: "school", label: "Училищни автобуси" },
+  { type: "bus", subtype: "temporary", label: "Заместващи автобуси" },
+  { type: "bus", subtype: "night", label: "Нощни автобуси" }
 ];
 
 function escapeHtml(value) {
@@ -110,43 +110,13 @@ function lineIdentityHtml(line) {
     </span>`;
 }
 
-function setupNativeLineSelect() {
-  const dropdown =
-    document.getElementById("lineDropdown");
-
-  if (!dropdown) {
-    return;
-  }
-
-  const select =
-    document.createElement("select");
-
-  select.id = "lineSelect";
-  select.className = "schedule-native-select";
-  select.disabled = true;
-  select.innerHTML =
-    '<option value="" selected disabled>Изберете линия…</option>';
-
-  const label =
-    dropdown.parentElement?.querySelector("label");
-
-  if (label) {
-    label.htmlFor = select.id;
-  }
-
-  dropdown.replaceWith(select);
-}
-
 function renderLineDropdown() {
-  const select =
-    document.getElementById("lineSelect");
+  const menu =
+    document.getElementById(
+      "lineDropdownMenu"
+    );
 
-  if (!select) {
-    return;
-  }
-
-  select.innerHTML =
-    '<option value="" selected disabled>Изберете линия…</option>';
+  menu.innerHTML = "";
 
   for (const groupDefinition of lineGroups) {
     const lines =
@@ -172,26 +142,82 @@ function renderLineDropdown() {
     }
 
     const group =
-      document.createElement("optgroup");
+      document.createElement(
+        "div"
+      );
 
-    group.label =
-      groupDefinition.label;
+    group.className =
+      "schedule-dropdown-group";
+
+    group.innerHTML = `
+      <div class="schedule-dropdown-group-title">
+        ${groupDefinition.label}
+      </div>`;
 
     for (const line of lines) {
-      const option =
-        document.createElement("option");
+      const item =
+        document.createElement(
+          "button"
+        );
 
-      option.value = String(line.id);
-      option.textContent = `${groupDefinition.optionLabel} ${line.number ?? ""}`;
+      item.type = "button";
 
-      group.appendChild(option);
+      item.className =
+        "schedule-line-option";
+
+      item.innerHTML = `
+        ${lineIdentityHtml(line)}
+        <span class="schedule-option-arrow">›</span>`;
+
+      item.addEventListener(
+        "click",
+        () =>
+          selectScheduleLine(line)
+      );
+
+      group.appendChild(item);
     }
 
-    select.appendChild(group);
+    menu.appendChild(group);
   }
+}
 
-  select.disabled =
-    select.options.length <= 1;
+function openLineDropdown() {
+  const button =
+    document.getElementById(
+      "lineDropdownButton"
+    );
+
+  const menu =
+    document.getElementById(
+      "lineDropdownMenu"
+    );
+
+  const isOpen =
+    !menu.hidden;
+
+  menu.hidden =
+    isOpen;
+
+  button.setAttribute(
+    "aria-expanded",
+    String(!isOpen)
+  );
+}
+
+function closeLineDropdown() {
+  document.getElementById(
+    "lineDropdownMenu"
+  ).hidden = true;
+
+  document
+    .getElementById(
+      "lineDropdownButton"
+    )
+    .setAttribute(
+      "aria-expanded",
+      "false"
+    );
 }
 
 function selectScheduleLine(line) {
@@ -205,12 +231,45 @@ function selectScheduleLine(line) {
   selectedStopIndex = 0;
   selectedCourse = null;
 
-  const lineSelect =
-    document.getElementById("lineSelect");
+  closeLineDropdown();
 
-  if (lineSelect) {
-    lineSelect.value = String(line.id);
-  }
+  const button =
+    document.getElementById(
+      "lineDropdownButton"
+    );
+
+  button
+    .querySelector(
+      ".schedule-placeholder"
+    )
+    ?.remove();
+
+  button
+    .querySelector(
+      ".schedule-selected-line"
+    )
+    ?.remove();
+
+  const chevron =
+    button.querySelector(
+      ".schedule-chevron"
+    );
+
+  const selected =
+    document.createElement(
+      "span"
+    );
+
+  selected.className =
+    "schedule-selected-line";
+
+  selected.innerHTML =
+    lineIdentityHtml(line);
+
+  button.insertBefore(
+    selected,
+    chevron
+  );
 
   renderDirections();
   renderSchedule();
@@ -1078,21 +1137,31 @@ document.addEventListener(
   "DOMContentLoaded",
   () => {
 
-    setupNativeLineSelect();
-
     document
-      .getElementById("lineSelect")
+      .getElementById(
+        "lineDropdownButton"
+      )
       .addEventListener(
-        "change",
-        event => {
-          const line =
-            scheduleLines.find(
-              item => String(item.id) === event.target.value
-            );
-
-          selectScheduleLine(line);
-        }
+        "click",
+        openLineDropdown
       );
+
+    document.addEventListener(
+      "click",
+      event => {
+
+        if (
+          !event.target.closest(
+            "#lineDropdown"
+          )
+        ) {
+
+          closeLineDropdown();
+
+        }
+
+      }
+    );
 
     document
       .getElementById(
