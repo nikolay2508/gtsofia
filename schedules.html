@@ -23,16 +23,12 @@
   <main class="schedule-page">
     <section class="schedule-card schedule-controls-card">
       <div class="schedule-controls">
-        <div class="schedule-control">
-          <label for="lineDropdownButton">Линия</label>
-          <div class="schedule-dropdown" id="lineDropdown">
-            <button id="lineDropdownButton" class="schedule-select-button" type="button" aria-expanded="false">
-              <span class="schedule-placeholder">Изберете линия…</span>
-              <span class="schedule-chevron">⌄</span>
-            </button>
-            <div id="lineDropdownMenu" class="schedule-dropdown-menu" hidden></div>
-          </div>
-        </div>
+<div class="schedule-control">
+  <label for="lineSelect">Линия</label>
+  <select id="lineSelect" class="schedule-native-select" disabled>
+    <option value="" selected disabled>Изберете линия…</option>
+  </select>
+</div>
 
         <div class="schedule-control">
           <label for="directionSelect">Направление / дестинация</label>
