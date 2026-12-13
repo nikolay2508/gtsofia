@@ -6,13 +6,13 @@ let selectedDayType = "weekday";
 let selectedCourse = null;
 
 const lineGroups = [
-  { type: "metro", subtype: "", label: "Метролинии" },
-  { type: "tram", subtype: "", label: "Трамваи" },
-  { type: "trolley", subtype: "", label: "Тролейбуси" },
-  { type: "bus", subtype: "", label: "Автобуси" },
-  { type: "bus", subtype: "school", label: "Училищни автобуси" },
-  { type: "bus", subtype: "temporary", label: "Заместващи автобуси" },
-  { type: "bus", subtype: "night", label: "Нощни автобуси" }
+  { type: "metro", subtype: "", label: "Метролинии", optionLabel: "Метро" },
+  { type: "tram", subtype: "", label: "Трамваи", optionLabel: "Трамвай" },
+  { type: "trolley", subtype: "", label: "Тролейбуси", optionLabel: "Тролейбус" },
+  { type: "bus", subtype: "", label: "Автобуси", optionLabel: "Автобус" },
+  { type: "bus", subtype: "school", label: "Училищни автобуси", optionLabel: "Училищен автобус" },
+  { type: "bus", subtype: "temporary", label: "Заместващи автобуси", optionLabel: "Заместващ автобус" },
+  { type: "bus", subtype: "night", label: "Нощни автобуси", optionLabel: "Нощен автобус" }
 ];
 
 function escapeHtml(value) {
@@ -182,7 +182,7 @@ function renderLineDropdown() {
         document.createElement("option");
 
       option.value = String(line.id);
-      option.textContent = String(line.number ?? "");
+      option.textContent = `${groupDefinition.optionLabel} ${line.number ?? ""}`;
 
       group.appendChild(option);
     }
