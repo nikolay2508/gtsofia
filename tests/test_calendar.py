@@ -31,7 +31,7 @@ class CalendarTests(unittest.TestCase):
             {"service_id": "WE", "date": "20260922", "exception_type": "1"},
         ]
 
-    def test_gtfs_exception_does_not_define_ui_day_type(self):
+    def test_fixed_holiday_is_weekend_for_ui_day_type(self):
         service_types, calendar_result = module.build_calendar_context(
             self.calendar,
             self.calendar_dates,
@@ -41,14 +41,14 @@ class CalendarTests(unittest.TestCase):
 
         self.assertEqual(
             calendar_result["dateTypes"]["2026-09-22"],
-            "weekday",
+            "weekend",
         )
         self.assertEqual(
             calendar_result["serviceIdsByDate"]["2026-09-22"],
             ["WE"],
         )
         self.assertNotIn("WD", service_types)
-        self.assertEqual(service_types["WE"], ["weekday"])
+        self.assertEqual(service_types["WE"], ["weekend"])
 
     def test_central_calendar_override_defines_ui_day_type(self):
         service_types, calendar_result = module.build_calendar_context(
@@ -70,24 +70,31 @@ class CalendarTests(unittest.TestCase):
         self.assertNotIn("WD", service_types)
         self.assertEqual(service_types["WE"], ["weekend"])
 
-    def test_service_operating_in_both_buckets_is_preserved(self):
-        daily = [
-            {
-                "service_id": "DAILY",
-                "monday": "1", "tuesday": "1", "wednesday": "1",
-                "thursday": "1", "friday": "1", "saturday": "1", "sunday": "1",
-                "start_date": "20260901", "end_date": "20260930",
-            }
+    def test_service_is_assigned_to_only_one_bucket_like_reference(self):
+        dates = [
+            {"service_id": "MIXED", "date": "20260921", "exception_type": "1"},
+            {"service_id": "MIXED", "date": "20260923", "exception_type": "1"},
+            {"service_id": "MIXED", "date": "20260926", "exception_type": "1"},
         ]
 
         service_types, _ = module.build_calendar_context(
-            daily,
-            [],
-            date(2026, 9, 21),
-            horizon_days=6,
+            [], dates, date(2026, 9, 21), horizon_days=5
         )
 
-        self.assertEqual(service_types["DAILY"], ["weekday", "weekend"])
+        # Two weekdays vs one weekend: the reference chooses weekday only.
+        self.assertEqual(service_types["MIXED"], ["weekday"])
+
+    def test_reference_holiday_is_counted_as_weekend(self):
+        dates = [
+            {"service_id": "HOLIDAY", "date": "20261224", "exception_type": "1"},
+        ]
+
+        service_types, calendar_result = module.build_calendar_context(
+            [], dates, date(2026, 12, 24), horizon_days=0
+        )
+
+        self.assertEqual(service_types["HOLIDAY"], ["weekend"])
+        self.assertEqual(calendar_result["dateTypes"]["2026-12-24"], "weekend")
 
     def test_raw_calendar_exceptions_are_not_persisted_and_coverage_is_full(self):
         dates_only = [
@@ -116,7 +123,7 @@ class CalendarTests(unittest.TestCase):
         )
         self.assertEqual(len(calendar_result["serviceIdsByDate"]), 10)
 
-    def test_trip_available_in_both_buckets_is_written_to_both_schedules(self):
+    def test_trip_is_not_written_to_both_schedules(self):
         directions = {
             "R1": {
                 "D1": {
@@ -129,7 +136,7 @@ class CalendarTests(unittest.TestCase):
                 "id": 1,
                 "route_id": "R1",
                 "direction_code": "1",
-                "day_types": ["weekday", "weekend"],
+                "day_types": ["weekday"],
                 "is_deleted": False,
             }
         ]
@@ -148,7 +155,7 @@ class CalendarTests(unittest.TestCase):
         )
 
         self.assertEqual(len(result["R1"]["D1"]["weekday"]), 1)
-        self.assertEqual(len(result["R1"]["D1"]["weekend"]), 1)
+        self.assertEqual(len(result["R1"]["D1"]["weekend"]), 0)
 
     def test_calendar_dates_only_feed_uses_explicit_service_dates(self):
         dates_only = [
@@ -171,7 +178,7 @@ class CalendarTests(unittest.TestCase):
             calendar_result["dateTypes"]["2026-09-26"],
             "weekend",
         )
-        self.assertEqual(service_types["A"], ["weekday", "weekend"])
+        self.assertEqual(service_types["A"], ["weekend"])
 
 
 if __name__ == "__main__":
