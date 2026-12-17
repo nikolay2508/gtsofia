@@ -9,6 +9,28 @@ from .config import (
 )
 
 
+# Keep this list aligned with scripts/03-routes.js in the reference project.
+# The reference classifies these fixed Bulgarian public holidays as weekends.
+_BULGARIAN_FIXED_HOLIDAYS = {
+    (1, 1),   # New Year's Day
+    (3, 3),   # Liberation Day
+    (5, 1),   # Labour Day
+    (5, 6),   # Saint George's Day
+    (5, 24),  # Culture and Literacy Day
+    (9, 6),   # Unification Day
+    (9, 22),  # Independence Day
+    (11, 1),  # National Awakening Day
+    (12, 24), # Christmas Eve
+    (12, 25), # Christmas
+    (12, 26), # Christmas
+}
+
+
+def _is_reference_weekend(current):
+    """Match Dimitar's is_weekend(): Saturday, Sunday, or fixed holiday."""
+    return current.weekday() >= 5 or (current.month, current.day) in _BULGARIAN_FIXED_HOLIDAYS
+
+
 def _calendar_row_covers_date(row, current):
     start_date = parse_date(row.get("start_date"))
     end_date = parse_date(row.get("end_date"))
@@ -106,7 +128,33 @@ def build_calendar_context(
     coverage_end = max(relevant_dates)
     date_types = {}
     service_ids_by_date = {}
-    service_day_types = defaultdict(set)
+
+    # Match the reference project's get_active_service_ids() exactly for
+    # timetable classification: inspect only calendar_dates additions in
+    # the next 15 days, count weekday vs weekend/holiday occurrences, then
+    # assign each service_id to ONE bucket (ties go to weekend).
+    active_service_counts = defaultdict(lambda: {
+        "weekday_count": 0,
+        "weekend_count": 0,
+    })
+    for row in calendar_dates:
+        service_id = normalize(row.get("service_id"))
+        exception_type = normalize(row.get("exception_type"))
+        date_value = parse_date(row.get("date"))
+        if (
+            not service_id
+            or exception_type != "1"
+            or date_value is None
+            or date_value < today
+            or date_value > horizon_end
+        ):
+            continue
+        bucket = (
+            "weekend_count"
+            if _is_reference_weekend(date_value)
+            else "weekday_count"
+        )
+        active_service_counts[service_id][bucket] += 1
 
     current = today
     while current <= coverage_end:
@@ -125,22 +173,24 @@ def build_calendar_context(
         # this window unchanged rather than pulling future-only services into
         # the generated timetable before the normal daily refresh.
         if current <= horizon_end:
+            # dateTypes is also consumed by live boards. Preserve explicit
+            # project overrides there, while matching the reference's
+            # holiday-aware weekday/weekend decision by default.
             day_type = date_overrides.get(
                 date_key,
-                "weekend" if current.weekday() >= 5 else "weekday",
+                "weekend" if _is_reference_weekend(current) else "weekday",
             )
             date_types[date_key] = day_type
-            for service_id in effective_service_ids:
-                service_day_types[service_id].add(day_type)
 
         current += timedelta(days=1)
 
     result = {
-        service_id: sorted(
-            day_types,
-            key=lambda value: 0 if value == "weekday" else 1,
+        service_id: (
+            ["weekday"]
+            if counts["weekday_count"] > counts["weekend_count"]
+            else ["weekend"]
         )
-        for service_id, day_types in service_day_types.items()
+        for service_id, counts in active_service_counts.items()
     }
     calendar_result = {
         "referenceDate": today.isoformat(),
@@ -160,7 +210,7 @@ def build_calendar_context(
     print(f"Calendar services: {len(calendar_by_service)}")
     print(f"Raw calendar exceptions read: {len(calendar_dates)} (not persisted)")
     print(f"Calendar service-date coverage: {today} -> {coverage_end}")
-    print(f"Weekday service IDs: {sum('weekday' in types for types in result.values())}")
-    print(f"Weekend/holiday service IDs: {sum('weekend' in types for types in result.values())}")
+    print(f"Weekday service IDs: {sum(types == ['weekday'] for types in result.values())}")
+    print(f"Weekend/holiday service IDs: {sum(types == ['weekend'] for types in result.values())}")
 
     return result, calendar_result
