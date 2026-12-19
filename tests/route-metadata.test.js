@@ -1,13 +1,13 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { getRouteMetadata, normalizeRouteRef } = require('../assets/js/route-metadata');
+const { getRouteMetadata, normalizeOverrides, normalizeRouteRef } = require('../assets/js/route-metadata');
 
 const routesPath = path.join(__dirname, '..', 'data', 'routes.json');
 const routes = JSON.parse(fs.readFileSync(routesPath, 'utf8'));
 const byId = new Map(routes.map(route => [route.route_id, route]));
 
-assert.equal(routes.length, 206, 'the current GTFS snapshot should contain 206 routes');
+assert.equal(routes.length, 207, 'the current GTFS snapshot should contain 207 routes');
 assert.equal(normalizeRouteRef('E186'), '186');
 assert.equal(normalizeRouteRef('Е186'), '186');
 assert.equal(normalizeRouteRef('N1'), 'N1');
@@ -76,6 +76,9 @@ assert.deepEqual(
   { number: metadata('A259').number, type: metadata('A259').type, subtype: metadata('A259').subtype },
   { number: 'X43', type: 'bus', subtype: '' }
 );
+assert.equal(metadata('A259').icon, 'assets/icons/torist-bus.svg');
+assert.equal(metadata('A259').color, '#006838');
+assert.equal(metadata('A259').textColor, '#FFFFFF');
 
 // Metro is displayed without the M prefix in this project. The prefix is
 // stripped only after route type detection, so the temporary bus M3 is kept.
@@ -89,6 +92,14 @@ assert.equal(metadata('A241').type, 'bus');
 assert.equal(metadata('A241').subtype, 'temporary');
 assert.equal(metadata('TB26').color, '#BE1E2D');
 assert.equal(metadata('TB26').icon, 'assets/icons/bus.svg');
+
+// Icon overrides accept only transport SVG assets shipped with the project.
+const safeIconOverrides = normalizeOverrides({
+  SAFE: { icon: 'assets/icons/torist-bus.svg' },
+  UNSAFE: { icon: '../../private.svg' }
+});
+assert.equal(safeIconOverrides.SAFE.icon, 'assets/icons/torist-bus.svg');
+assert.equal(Object.hasOwn(safeIconOverrides, 'UNSAFE'), false);
 
 
 // Night services are still buses, but their pill uses the dedicated GTFS

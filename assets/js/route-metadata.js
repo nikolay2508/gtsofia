@@ -20,6 +20,15 @@
 
     const ALLOWED_TYPES = new Set(['bus', 'tram', 'trolley', 'metro', 'other']);
     const ALLOWED_SUBTYPES = new Set(['', 'night', 'school', 'temporary']);
+    // Keep icon overrides restricted to the transport icons shipped with the app.
+    const ALLOWED_ICONS = new Set([
+        'assets/icons/bus.svg',
+        'assets/icons/night-bus.svg',
+        'assets/icons/torist-bus.svg',
+        'assets/icons/trolley.svg',
+        'assets/icons/tram.svg',
+        'assets/icons/metro.svg'
+    ]);
 
     const TYPE_COLORS = Object.freeze({
         bus: '#BE1E2D',
@@ -42,7 +51,7 @@
         try {
             // Keep this as a static JSON import so serverless bundlers include
             // the configuration file in the deployed API function.
-            return normalizeOverrides(require('../config/route-overrides.json'));
+            return normalizeOverrides(require('../../config/route-overrides.json'));
         } catch (error) {
             // A malformed optional configuration must not prevent the API
             // from starting. The tests validate the configuration separately.
@@ -81,6 +90,10 @@
             if (Object.hasOwn(rawOverride, 'textColor')) {
                 const textColor = normalizeColor(rawOverride.textColor);
                 if (textColor) override.textColor = textColor;
+            }
+            if (Object.hasOwn(rawOverride, 'icon')) {
+                const icon = String(rawOverride.icon ?? '').trim();
+                if (ALLOWED_ICONS.has(icon)) override.icon = icon;
             }
 
             if (Object.keys(override).length) normalized[id] = Object.freeze(override);
@@ -199,7 +212,7 @@
             ? String(override.number ?? '').trim()
             : computedNumber;
 
-        const icon = type === 'bus' && subtype === 'night'
+        const defaultIcon = type === 'bus' && subtype === 'night'
             ? 'assets/icons/night-bus.svg'
             : ({
                 bus: 'assets/icons/bus.svg',
@@ -207,6 +220,8 @@
                 tram: 'assets/icons/tram.svg',
                 metro: 'assets/icons/metro.svg'
             })[type] || '';
+        const requestedIcon = String(override.icon ?? '').trim();
+        const icon = ALLOWED_ICONS.has(requestedIcon) ? requestedIcon : defaultIcon;
 
         // Night routes publish route_color=000000 in the current GTFS feed.
         // Keep that dedicated colour instead of falling back to the generic

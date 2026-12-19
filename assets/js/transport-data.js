@@ -256,10 +256,11 @@ function convertGtfsRoutes(
                     route.route_id || ''
                 ).trim();
 
+            const metadata =
+                getRouteMetadata(route);
+
             const type =
-                getLineType(
-                    route
-                );
+                metadata.type;
 
             const directionSource =
                 directionsData &&
@@ -307,16 +308,8 @@ function convertGtfsRoutes(
                     route.route_long_name
                 );
 
-            const displayNumber = getLineDisplayNumber(
-                route,
-                type
-            );
-
-            const subtype = getLineSubtype(
-                route,
-                type,
-                displayNumber
-            );
+            const displayNumber = metadata.number;
+            const subtype = metadata.subtype || '';
 
             return {
                 id:
@@ -330,18 +323,16 @@ function convertGtfsRoutes(
                 subtype,
 
                 color:
-                    getLineColor(
-                        route,
-                        type
-                    ),
+                    metadata.color || getLineColor(route, type),
 
                 textColor:
-                    route.route_text_color
-                        ? `#${route.route_text_color}`
-                        : '#FFFFFF',
+                    metadata.textColor
+                        || (route.route_text_color
+                            ? `#${route.route_text_color.replace(/^#/, '')}`
+                            : '#FFFFFF'),
 
                 icon:
-                    getTransportIcon(
+                    metadata.icon || getTransportIcon(
                         type,
                         displayNumber,
                         subtype
