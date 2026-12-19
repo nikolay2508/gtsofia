@@ -487,7 +487,7 @@ grid.appendChild(title);
 
               switch (item.type) {
                 case "bus":
-                  if (["<lines for tourist logic here>"].includes(line)) {
+                  if (["X43"].includes(line)) {
                     meta = { color: "#006838", text: "white" };
                   } else {
                     meta = { color: "#BD202E", text: "white" };
