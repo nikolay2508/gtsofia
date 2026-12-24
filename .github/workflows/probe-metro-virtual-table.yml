@@ -1,0 +1,71 @@
+
+name: Probe Metro Virtual Table API
+
+on:
+  workflow_dispatch:
+    inputs:
+      stop_codes:
+        description: "Metro stop codes separated by comma"
+        required: true
+        default: "7,208"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Test CGM Virtual Table API
+        env:
+          STOP_CODES: ${{ inputs.stop_codes }}
+        run: |
+          node <<'NODE'
+          const api = require('./api/virtual-board.js');
+
+          const request = api.__test.requestVirtualTable;
+
+          async function main() {
+            const codes = process.env.STOP_CODES
+              .split(',')
+              .map(code => code.trim())
+              .filter(Boolean);
+
+            for (const code of codes) {
+              console.log('\n================================');
+              console.log('TEST METRO STOP:', code);
+              console.log('================================');
+
+              try {
+                const rows = await request(code);
+
+                console.log('RESULT: SUCCESS');
+                console.log('NUMBER OF ROWS:', rows.length);
+                console.log(
+                  'PARSED RESPONSE:',
+                  JSON.stringify(rows, null, 2)
+                );
+
+              } catch (error) {
+                console.error('RESULT: ERROR');
+                console.error(error.message);
+              }
+            }
+          }
+
+          main().catch(error => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          NODE
