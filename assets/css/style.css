@@ -49,62 +49,6 @@ NAVBAR
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
 }
 
-/* Временен празничен стил за навигацията на началната страница. */
-.home-page .navbar {
-  position: sticky;
-  isolation: isolate;
-  overflow: hidden;
-  background:
-    radial-gradient(ellipse at 82% 0%, rgba(255, 255, 255, 0.2), transparent 34%),
-    linear-gradient(110deg, #86151d 0%, #b91f2b 52%, #d52d3a 100%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 5px 18px rgba(127, 19, 29, 0.18);
-}
-
-.home-page .navbar::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  content: "";
-  pointer-events: none;
-  opacity: 0.42;
-  background-image:
-    radial-gradient(circle, rgba(255, 255, 255, 0.9) 1px, transparent 1.8px),
-    radial-gradient(circle, rgba(255, 255, 255, 0.65) 1.3px, transparent 2px);
-  background-size: 42px 42px, 67px 67px;
-  background-position: 8px 11px, 28px 25px;
-}
-
-.home-page .navbar.scrolled {
-  background:
-    radial-gradient(ellipse at 82% 0%, rgba(255, 255, 255, 0.16), transparent 34%),
-    linear-gradient(110deg, rgba(120, 17, 26, 0.97), rgba(174, 27, 40, 0.97));
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 6px 20px rgba(90, 12, 20, 0.22);
-}
-
-.home-page .nav-logo,
-.home-page .navbar nav a,
-.home-page .nav-toggle {
-  color: #fff;
-}
-
-.home-page .navbar nav a:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.home-page .navbar nav a.active {
-  color: #991b1b;
-  background: #fff;
-  box-shadow: 0 2px 9px rgba(70, 8, 15, 0.14);
-}
-
-.home-page .nav-toggle {
-  position: relative;
-  z-index: 1;
-}
-
 .nav-logo {
   font-size: 26px;
   font-weight: 700;
@@ -142,6 +86,64 @@ NAVBAR
   border: none;
   cursor: pointer;
 }
+
+
+/* Временен празничен стил за навигацията на всички страници. */
+.navbar {
+  position: sticky;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(255, 255, 255, 0.2), transparent 34%),
+    linear-gradient(110deg, #86151d 0%, #b91f2b 52%, #d52d3a 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 5px 18px rgba(127, 19, 29, 0.18);
+}
+
+.navbar::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  opacity: 0.42;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.9) 1px, transparent 1.8px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.65) 1.3px, transparent 2px);
+  background-size: 42px 42px, 67px 67px;
+  background-position: 8px 11px, 28px 25px;
+}
+
+.navbar.scrolled {
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(255, 255, 255, 0.16), transparent 34%),
+    linear-gradient(110deg, rgba(120, 17, 26, 0.97), rgba(174, 27, 40, 0.97));
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 6px 20px rgba(90, 12, 20, 0.22);
+}
+
+.navbar .nav-logo,
+.navbar nav a,
+.navbar .nav-toggle {
+  color: #fff;
+}
+
+.navbar nav a:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.navbar nav a.active {
+  color: #991b1b;
+  background: #fff;
+  box-shadow: 0 2px 9px rgba(70, 8, 15, 0.14);
+}
+
+.navbar .nav-toggle {
+  position: relative;
+  z-index: 1;
+}
+
 
 /* =========================
 GENERAL CONTENT
