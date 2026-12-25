@@ -49,6 +49,62 @@ NAVBAR
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
 }
 
+/* Временен празничен стил за навигацията на началната страница. */
+.home-page .navbar {
+  position: sticky;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(255, 255, 255, 0.2), transparent 34%),
+    linear-gradient(110deg, #86151d 0%, #b91f2b 52%, #d52d3a 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 5px 18px rgba(127, 19, 29, 0.18);
+}
+
+.home-page .navbar::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  opacity: 0.42;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.9) 1px, transparent 1.8px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.65) 1.3px, transparent 2px);
+  background-size: 42px 42px, 67px 67px;
+  background-position: 8px 11px, 28px 25px;
+}
+
+.home-page .navbar.scrolled {
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(255, 255, 255, 0.16), transparent 34%),
+    linear-gradient(110deg, rgba(120, 17, 26, 0.97), rgba(174, 27, 40, 0.97));
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 6px 20px rgba(90, 12, 20, 0.22);
+}
+
+.home-page .nav-logo,
+.home-page .navbar nav a,
+.home-page .nav-toggle {
+  color: #fff;
+}
+
+.home-page .navbar nav a:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.home-page .navbar nav a.active {
+  color: #991b1b;
+  background: #fff;
+  box-shadow: 0 2px 9px rgba(70, 8, 15, 0.14);
+}
+
+.home-page .nav-toggle {
+  position: relative;
+  z-index: 1;
+}
+
 .nav-logo {
   font-size: 26px;
   font-weight: 700;
@@ -172,39 +228,24 @@ HOME PAGE
   max-width: 760px;
 }
 
-.holiday-banner-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-}
-
-.holiday-banner-kicker span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.95);
-}
-
-.holiday-banner-title {
-  margin-top: 9px;
-  font-size: 25px;
-  font-weight:bold;
+.holiday-banner .holiday-banner-title {
+  margin-top: 0;
+  font-size: clamp(34px, 4.6vw, 48px);
+  font-weight: 800;
   line-height: 1.08;
   letter-spacing: -0.035em;
 }
 
-.holiday-banner p {
-  max-width: 600px;
-  margin-top: 10px;
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 15px;
-  line-height: 1.5;
+.holiday-banner .holiday-banner-title strong {
+  font-weight: 800;
+}
+
+.holiday-banner p:not(.holiday-banner-title) {
+  max-width: 680px;
+  margin-top: 14px;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 18px;
+  line-height: 1.55;
 }
 
 .holiday-banner-art {
@@ -308,9 +349,9 @@ HOME PAGE
     font-size: 29px;
   }
 
-  .holiday-banner p {
+  .holiday-banner p:not(.holiday-banner-title) {
     max-width: 310px;
-    font-size: 14px;
+    font-size: 16px;
   }
 }
 
