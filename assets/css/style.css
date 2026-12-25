@@ -193,7 +193,8 @@ HOME PAGE
 
 .holiday-banner-title {
   margin-top: 9px;
-  font-size: clamp(27px, 3.8vw, 40px);
+  font-size: 25px;
+  font-weight:bold;
   line-height: 1.08;
   letter-spacing: -0.035em;
 }
