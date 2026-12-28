@@ -1,3 +1,5 @@
 {
-  "dateOverrides": {}
+  "dateOverrides": {
+    "2027-12-28": "weekend"
+  }
 }
