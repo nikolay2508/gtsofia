@@ -188,6 +188,14 @@ const realtimeRoute = realtimeBoard.routes.find(route => route.route_id === 'BUS
 assert.ok(realtimeRoute, 'the ЦГМ bus realtime row should map to the matching GTFS direction');
 assert.equal(realtimeRoute.destination, 'OSM край', 'OSM terminal names should take precedence over CGM/GTFS text');
 assert.deepEqual(
+  realtimeBoard.realtime_directions,
+  [
+    { route_id: 'BUS11', direction_key: 'D1' },
+    { route_id: 'BUS11', direction_key: 'D3' }
+  ],
+  'the API should expose every exact direction for which it has accepted realtime data, even when visual rows are merged'
+);
+assert.deepEqual(
   realtimeRoute.times.map(time => Math.round(time.timestamp)),
   [epoch('08:03:00'), epoch('08:08:00'), epoch('08:12:00')],
   'minutes from details[].t should become absolute arrival timestamps and be sorted'
@@ -200,6 +208,26 @@ assert.ok(
 assert.ok(
   realtimeBoard.routes.some(route => route.route_id === 'BUS11' && route.direction_key === 'D2' && route.scheduled),
   'the opposite direction should still receive timetable fallback when it has no realtime data'
+);
+
+// Stateless API calls still return timetable fallback after a live course has
+// disappeared. Every static time must therefore retain its originating
+// direction so the browser can suppress only fallback covered by earlier RT.
+const noRealtimeAfterEarlyArrival = service.buildBoard(
+  [],
+  '0100',
+  new Date('2026-11-20T08:06:00+02:00')
+);
+assert.deepEqual(noRealtimeAfterEarlyArrival.realtime_directions, []);
+const fallbackTimesAfterEarlyArrival = noRealtimeAfterEarlyArrival.routes
+  .flatMap(route => route.times.map(time => ({ route, time })));
+assert.ok(
+  fallbackTimesAfterEarlyArrival.some(({ time }) => time.scheduled && time.direction_keys?.includes('D1')),
+  'the stateless service should retain direction provenance on D1 fallback times'
+);
+assert.ok(
+  fallbackTimesAfterEarlyArrival.some(({ time }) => time.scheduled && time.direction_keys?.includes('D3')),
+  'the stateless service should retain direction provenance on D3 fallback times'
 );
 
 // Two different vehicles can legitimately have the same realtime countdown.
@@ -364,7 +392,22 @@ assert.ok(e186Realtime.routes.some(route => route.route_id === 'E186' && route.r
 
 // Regression coverage against the current GTFS snapshot: these routes are
 // raw GTFS trolleybus types but are public/display bus services in GTSofia.
-const liveService = createDataContext();
+// The checked-in calendar is a rolling date window. Supply an explicit active
+// service set here so these route-mapping regressions do not silently stop
+// exercising timetable fallback when the fixture date moves outside that
+// generated window.
+const allLiveServiceIds = [...new Set(
+  Object.values(directionsData)
+    .flatMap(routeDirections => Object.values(routeDirections || {}))
+    .map(direction => String(direction?.service_id || '').trim())
+    .filter(Boolean)
+)];
+const liveService = createDataContext({
+  calendar: {
+    dateTypes: { '2026-11-20': 'weekday' },
+    serviceIdsByDate: { '2026-11-20': allLiveServiceIds }
+  }
+});
 for (const routeId of ['TB35', 'TB39', 'TB36', 'TB24', 'TB46', 'TB43', 'TB41']) {
   const route = routesData.find(item => item.route_id === routeId);
   assert.ok(route, `expected GTFS route ${routeId} to exist`);
