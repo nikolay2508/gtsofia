@@ -571,7 +571,10 @@ function createDataContext(data = {}) {
           realtime: true,
           scheduled: false,
           source: 'realtime',
-          times: apiTimes
+          times: apiTimes.map(time => ({
+            ...time,
+            direction_keys: [resolved.directionKey]
+          }))
         });
       }
     }
@@ -652,7 +655,17 @@ function createDataContext(data = {}) {
           ),
           route_ref: meta?.number || candidate.route.route_short_name || '—',
           meta,
-          times: [{ timestamp, delay: null, scheduled: true, source: 'static' }],
+          // A visible row can merge courses from more than one GTFS direction
+          // when they share the same destination. Keep the originating
+          // direction on each timetable time so the browser can suppress only
+          // fallback times belonging to directions for which RT was observed.
+          times: [{
+            timestamp,
+            delay: null,
+            scheduled: true,
+            source: 'static',
+            direction_keys: [directionKey]
+          }],
           scheduled: true,
           source: 'static'
         });
@@ -691,8 +704,16 @@ function createDataContext(data = {}) {
 
     return [...grouped.values()]
       .map(route => {
-        const seenRealtimeSources = new Set();
-        const seenStaticTimestamps = new Set();
+        const seenRealtimeSources = new Map();
+        const seenStaticTimestamps = new Map();
+        const mergeDirectionKeys = (existingTime, duplicateTime) => {
+          const directionKeys = new Set([
+            ...(Array.isArray(existingTime?.direction_keys) ? existingTime.direction_keys : []),
+            ...(Array.isArray(duplicateTime?.direction_keys) ? duplicateTime.direction_keys : [])
+          ].map(value => String(value ?? '').trim()).filter(Boolean));
+
+          if (directionKeys.size) existingTime.direction_keys = [...directionKeys];
+        };
         const times = (route.times || [])
           .filter(time => time?.timestamp !== null && time?.timestamp !== undefined && Number.isFinite(Number(time.timestamp)))
           .sort((a, b) => Number(a.timestamp) - Number(b.timestamp))
@@ -705,15 +726,21 @@ function createDataContext(data = {}) {
               // Deduplicate that exact source detail, not its timestamp:
               // separate vehicles can legitimately both report t = 0.
               if (time.sourceKey == null) return true;
-              if (seenRealtimeSources.has(time.sourceKey)) return false;
-              seenRealtimeSources.add(time.sourceKey);
+              if (seenRealtimeSources.has(time.sourceKey)) {
+                mergeDirectionKeys(seenRealtimeSources.get(time.sourceKey), time);
+                return false;
+              }
+              seenRealtimeSources.set(time.sourceKey, time);
               return true;
             }
 
             // Keep the existing timetable behavior: identical static arrival
             // timestamps in equivalent visible rows are still deduplicated.
-            if (seenStaticTimestamps.has(timestamp)) return false;
-            seenStaticTimestamps.add(timestamp);
+            if (seenStaticTimestamps.has(timestamp)) {
+              mergeDirectionKeys(seenStaticTimestamps.get(timestamp), time);
+              return false;
+            }
+            seenStaticTimestamps.set(timestamp, time);
             return true;
           })
           .slice(0, MAX_ARRIVALS_PER_LINE)
@@ -744,7 +771,13 @@ function createDataContext(data = {}) {
     const selectedStop = findSelectedStop(rawCode);
     const selectedStopId = String(selectedStop?.stop_id || rawCode).trim();
     if (!selectedStopId) {
-      return { status: 'empty', stop_code: rawCode, generated_at: Math.floor(now.getTime() / 1000), routes: [] };
+      return {
+        status: 'empty',
+        stop_code: rawCode,
+        generated_at: Math.floor(now.getTime() / 1000),
+        realtime_directions: [],
+        routes: []
+      };
     }
 
     const metro = isMetroStop(rawCode);
@@ -761,11 +794,25 @@ function createDataContext(data = {}) {
     );
 
     const routes = mergeRoutes([...realtimeRoutes, ...staticArrivals]);
+    const realtimeDirections = [...new Map(
+      realtimeRoutes.map(route => {
+        const routeId = String(route?.route_id || '').trim();
+        const directionKey = String(route?.direction_key || '').trim();
+        return routeId && directionKey
+          ? [`${routeId}|${directionKey}`, { route_id: routeId, direction_key: directionKey }]
+          : null;
+      }).filter(Boolean)
+    ).values()];
+
     return {
       status: routes.length ? 'ok' : 'empty',
       stop_code: rawCode,
       generated_at: Math.floor(now.getTime() / 1000),
       realtime_status: metro ? 'not_applicable' : (Array.isArray(apiRows) && apiRows.length ? 'ok' : 'empty'),
+      // This is intentionally separate from the visible route rows: mergeRoutes
+      // can combine several GTFS directions into one row when they share a
+      // terminal, but realtime coverage must remain direction-specific.
+      realtime_directions: realtimeDirections,
       routes
     };
   }
