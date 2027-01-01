@@ -2,8 +2,6 @@
   const REFRESH_MS = 30000;
   const SOFIA_TIME_ZONE = "Europe/Sofia";
   const SOFIA_CENTER = [42.6977, 23.3219];
-  const REALTIME_DIRECTION_MEMORY_KEY =
-    "gtsofia.virtualBoards.realtimeDirections.v1";
 
   let map = null;
   let selectedStopId = null;
@@ -13,9 +11,6 @@
   let refreshOnNextVisible = false;
   let lastExpiredPrimaryArrival = null;
   let boardRenderToken = 0;
-  let realtimeDirectionMemoryStopId = null;
-  let realtimeDirectionMemoryDateKey = "";
-  let realtimeDirectionsSeen = new Set();
   let stopMarkers = null;
   let selectedStopMarker = null;
   let stopMarkersById = new Map();
@@ -25,161 +20,6 @@
 
   const FAVORITE_STOPS_KEY =
     "gtsofia.favoriteStops";
-
-  function getSofiaDateKey(date = new Date()) {
-    const parts = new Intl.DateTimeFormat(
-      "en-CA",
-      {
-        timeZone: SOFIA_TIME_ZONE,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit"
-      }
-    ).formatToParts(date);
-    const get = type => parts.find(part => part.type === type)?.value || "";
-
-    return `${get("year")}-${get("month")}-${get("day")}`;
-  }
-
-  function realtimeDirectionIdentity(routeId, directionKey) {
-    const route = String(routeId ?? "").trim();
-    const direction = String(directionKey ?? "").trim();
-    return route && direction ? `${route}|${direction}` : "";
-  }
-
-  function getRealtimeDirectionStorageKey(stopId, dateKey = getSofiaDateKey()) {
-    return `${REALTIME_DIRECTION_MEMORY_KEY}:${dateKey}:${encodeURIComponent(String(stopId))}`;
-  }
-
-  function resetRealtimeDirectionMemory(stopId = null) {
-    const normalizedStopId = String(stopId ?? "").trim();
-    realtimeDirectionMemoryStopId = normalizedStopId || null;
-    realtimeDirectionMemoryDateKey = getSofiaDateKey();
-    realtimeDirectionsSeen = new Set();
-
-    if (!normalizedStopId) return;
-
-    try {
-      const stored = JSON.parse(
-        localStorage.getItem(
-          getRealtimeDirectionStorageKey(normalizedStopId, realtimeDirectionMemoryDateKey)
-        ) || "[]"
-      );
-
-      if (Array.isArray(stored)) {
-        stored.forEach(value => {
-          const identity = String(value ?? "").trim();
-          if (identity) realtimeDirectionsSeen.add(identity);
-        });
-      }
-    } catch {
-      // Local storage is optional. The in-memory set still protects the
-      // current board when storage is disabled or unavailable.
-    }
-  }
-
-  function ensureRealtimeDirectionMemory(stopId) {
-    const normalizedStopId = String(stopId ?? "").trim();
-    const dateKey = getSofiaDateKey();
-
-    if (
-      realtimeDirectionMemoryStopId !== normalizedStopId
-      || realtimeDirectionMemoryDateKey !== dateKey
-    ) {
-      resetRealtimeDirectionMemory(normalizedStopId);
-    }
-  }
-
-  function prepareBoardDataForDisplay(data, stopId) {
-    ensureRealtimeDirectionMemory(stopId);
-
-    let memoryChanged = false;
-    const observedDirections = Array.isArray(data?.realtime_directions)
-      ? data.realtime_directions
-      : [];
-
-    // Keep a compatibility path for older API responses. The complete list
-    // comes from realtime_directions because route rows can merge multiple
-    // GTFS directions that share one displayed destination.
-    const routeDirections = Array.isArray(data?.routes)
-      ? data.routes.filter(route => route?.realtime === true)
-      : [];
-
-    for (const direction of [...observedDirections, ...routeDirections]) {
-      const identity = realtimeDirectionIdentity(
-        direction?.route_id,
-        direction?.direction_key
-      );
-      if (!identity || realtimeDirectionsSeen.has(identity)) continue;
-      realtimeDirectionsSeen.add(identity);
-      memoryChanged = true;
-    }
-
-    if (memoryChanged && realtimeDirectionMemoryStopId) {
-      try {
-        localStorage.setItem(
-          getRealtimeDirectionStorageKey(
-            realtimeDirectionMemoryStopId,
-            realtimeDirectionMemoryDateKey
-          ),
-          JSON.stringify([...realtimeDirectionsSeen])
-        );
-      } catch {
-        // The current page keeps the in-memory history if storage is blocked.
-      }
-    }
-
-    const routes = (Array.isArray(data?.routes) ? data.routes : [])
-      .map(route => {
-        if (!Array.isArray(route?.times)) return route;
-
-        const times = [];
-        for (const time of route.times) {
-          const isScheduled = time?.scheduled === true || time?.source === "static";
-          if (!isScheduled) {
-            times.push(time);
-            continue;
-          }
-
-          const directionKeys = Array.isArray(time?.direction_keys)
-            ? time.direction_keys.map(value => String(value ?? "").trim()).filter(Boolean)
-            : [];
-          const sourceDirections = directionKeys.length
-            ? directionKeys
-            : (route?.direction_key ? [String(route.direction_key).trim()] : []);
-
-          // When an older/merged record has no direction metadata, leave it
-          // alone rather than risking the removal of a legitimate departure.
-          if (!sourceDirections.length) {
-            times.push(time);
-            continue;
-          }
-
-          const stillUncoveredDirections = sourceDirections.filter(directionKey =>
-            !realtimeDirectionsSeen.has(
-              realtimeDirectionIdentity(route?.route_id, directionKey)
-            )
-          );
-
-          if (!stillUncoveredDirections.length) continue;
-
-          if (stillUncoveredDirections.length !== sourceDirections.length) {
-            times.push({ ...time, direction_keys: stillUncoveredDirections });
-          } else {
-            times.push(time);
-          }
-        }
-
-        return times.length ? { ...route, times } : null;
-      })
-      .filter(Boolean);
-
-    return {
-      ...data,
-      status: routes.length ? "ok" : "empty",
-      routes
-    };
-  }
 
   function getFavoriteStops() {
     try {
@@ -524,10 +364,7 @@
 
     return {
       status: data?.status || 'empty',
-      routes: Array.isArray(data?.routes) ? data.routes : [],
-      realtime_directions: Array.isArray(data?.realtime_directions)
-        ? data.realtime_directions
-        : []
+      routes: Array.isArray(data?.routes) ? data.routes : []
     };
   }
 
@@ -566,9 +403,7 @@
     }
 
     // The API owns timetable selection, realtime/static merging, destination
-    // resolution, deduplication and ordering. The browser additionally keeps
-    // RT direction coverage sticky for the selected stop so an early RT course
-    // cannot reappear later as its original timetable fallback.
+    // resolution, deduplication and ordering. The browser only renders rows.
     const rows = data.routes.filter(
       route => Array.isArray(route?.times) && route.times.length > 0
     );
@@ -666,13 +501,10 @@
     const renderToken =
       ++boardRenderToken;
 
-    const nextStopId = String(stop.stop_id);
-    if (selectedStopId !== nextStopId) {
-      resetRealtimeDirectionMemory(nextStopId);
-      lastExpiredPrimaryArrival = null;
-    }
-
-    selectedStopId = nextStopId;
+    selectedStopId =
+      String(
+        stop.stop_id
+      );
 
     const panel =
       boardPanel();
@@ -731,8 +563,6 @@
 
           selectedStopId =
             null;
-
-          resetRealtimeDirectionMemory(null);
 
           lastExpiredPrimaryArrival =
             null;
@@ -820,7 +650,7 @@
 
       renderBoardList(
         panel,
-        prepareBoardDataForDisplay(data, selectedStopId)
+        data
       );
     } catch (error) {
       if (
@@ -1821,7 +1651,7 @@
       // synchronous DOM work from every 30-second refresh.
       renderBoardList(
         boardPanel(),
-        prepareBoardDataForDisplay(data, requestedStopId)
+        data
       );
     } catch (error) {
       if (
@@ -1982,8 +1812,6 @@
   globalThis.__gtsofiaVirtualBoardTestInternals = {
     formatArrivalCountdown,
     countdownHtml,
-    prepareBoardDataForDisplay,
-    resetRealtimeDirectionMemory,
     refreshIntervalMs: REFRESH_MS,
     startTimers,
     stopTimers,
