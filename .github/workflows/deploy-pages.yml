@@ -40,6 +40,18 @@ jobs:
         with:
           ref: main
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run JavaScript tests
+        run: |
+          for test_file in tests/*.test.js; do
+            echo "Running ${test_file}"
+            node "${test_file}"
+          done
+
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
 
