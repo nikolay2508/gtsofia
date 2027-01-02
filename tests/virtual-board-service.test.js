@@ -187,48 +187,36 @@ const realtimeBoard = service.buildBoard([{
 const realtimeRoute = realtimeBoard.routes.find(route => route.route_id === 'BUS11' && route.realtime);
 assert.ok(realtimeRoute, 'the ЦГМ bus realtime row should map to the matching GTFS direction');
 assert.equal(realtimeRoute.destination, 'OSM край', 'OSM terminal names should take precedence over CGM/GTFS text');
-assert.deepEqual(
-  realtimeBoard.realtime_directions,
-  [
-    { route_id: 'BUS11', direction_key: 'D1' },
-    { route_id: 'BUS11', direction_key: 'D3' }
-  ],
-  'the API should expose every exact direction for which it has accepted realtime data, even when visual rows are merged'
-);
+assert.equal(Object.hasOwn(realtimeBoard, 'realtime_directions'), false, 'RT direction coverage metadata is no longer needed without surface timetable fallback');
 assert.deepEqual(
   realtimeRoute.times.map(time => Math.round(time.timestamp)),
   [epoch('08:03:00'), epoch('08:08:00'), epoch('08:12:00')],
   'minutes from details[].t should become absolute arrival timestamps and be sorted'
 );
 assert.ok(realtimeRoute.times.every(time => time.scheduled === false && time.source === 'realtime'));
+const longLookaheadBoard = service.buildBoard([{
+  type: 1,
+  name: '11',
+  route_name: 'Начало - OSM край',
+  details: [{ t: 600 }]
+}], '0100', now);
 assert.ok(
-  !realtimeBoard.routes.some(route => route.route_id === 'BUS11' && ['D1', 'D3'].includes(route.direction_key) && route.scheduled),
-  'when a destination is shared by multiple GTFS patterns, realtime must suppress timetable fallback for all of them'
+  longLookaheadBoard.routes.some(route => route.route_id === 'BUS11' && route.realtime && route.times.some(time => time.timestamp === now.getTime() / 1000 + 600 * 60)),
+  'valid RT predictions beyond four hours must be retained without a fixed lookahead cap'
 );
 assert.ok(
-  realtimeBoard.routes.some(route => route.route_id === 'BUS11' && route.direction_key === 'D2' && route.scheduled),
-  'the opposite direction should still receive timetable fallback when it has no realtime data'
+  realtimeBoard.routes.every(route => !route.scheduled),
+  'surface transport must never mix GTFS timetable times into its RT board'
 );
 
-// Stateless API calls still return timetable fallback after a live course has
-// disappeared. Every static time must therefore retain its originating
-// direction so the browser can suppress only fallback covered by earlier RT.
+// When a surface RT response becomes empty, no timetable times are substituted.
 const noRealtimeAfterEarlyArrival = service.buildBoard(
   [],
   '0100',
   new Date('2026-11-20T08:06:00+02:00')
 );
-assert.deepEqual(noRealtimeAfterEarlyArrival.realtime_directions, []);
-const fallbackTimesAfterEarlyArrival = noRealtimeAfterEarlyArrival.routes
-  .flatMap(route => route.times.map(time => ({ route, time })));
-assert.ok(
-  fallbackTimesAfterEarlyArrival.some(({ time }) => time.scheduled && time.direction_keys?.includes('D1')),
-  'the stateless service should retain direction provenance on D1 fallback times'
-);
-assert.ok(
-  fallbackTimesAfterEarlyArrival.some(({ time }) => time.scheduled && time.direction_keys?.includes('D3')),
-  'the stateless service should retain direction provenance on D3 fallback times'
-);
+assert.equal(noRealtimeAfterEarlyArrival.status, 'empty');
+assert.deepEqual(noRealtimeAfterEarlyArrival.routes, []);
 
 // Two different vehicles can legitimately have the same realtime countdown.
 // This case used to lose one vehicle because mergeRoutes deduplicated by the
@@ -289,53 +277,32 @@ assert.ok(identifiedDirection, 'route_ext_id and last_stop should resolve a dire
 assert.equal(identifiedDirection.direction_key, 'D2', 'route_ext_id should select the matching GTFS shape');
 assert.equal(identifiedDirection.terminal_stop_id, '0104', 'last_stop should identify the actual terminal stop');
 assert.ok(
-  identifiedDirectionBoard.routes.some(route => route.route_id === 'BUS11' && route.direction_key === 'D1' && route.scheduled),
-  'a different direction with the same public destination must retain its own fallback when not identified by the API row'
-);
-assert.ok(
-  !identifiedDirectionBoard.routes.some(route => route.route_id === 'BUS11' && route.direction_key === 'D2' && route.scheduled),
-  'fallback must be suppressed only for the exact direction identified by route_ext_id'
+  identifiedDirectionBoard.routes.every(route => !route.scheduled),
+  'direction matching must not trigger timetable substitution for any surface direction'
 );
 
-// No realtime data: preserve the old timetable fallback, including the
-// short-turn terminal inferred from the last populated stop time.
-const fallbackBoard = service.buildBoard([], '0100', now);
-const fallbackBusRows = fallbackBoard.routes.filter(route => route.route_id === 'BUS11' && route.direction_key === 'D1');
-assert.equal(fallbackBusRows.length, 2, 'full and scheduled short-turn journeys should remain separate even when a second full-pattern variant shares the terminal');
-assert.ok(fallbackBusRows.some(route => route.terminal_stop_id === '0102' && route.destination === 'OSM край'));
-assert.ok(fallbackBusRows.some(route => route.terminal_stop_id === '0101' && route.destination === 'Междинна спирка'));
-assert.ok(fallbackBusRows.every(route => route.times[0].scheduled === true));
+// With no ЦГМ rows, surface transport has no arrival predictions to display.
+const noRealtimeSurfaceBoard = service.buildBoard([], '0100', now);
+assert.equal(noRealtimeSurfaceBoard.status, 'empty');
+assert.deepEqual(noRealtimeSurfaceBoard.routes, []);
 
-// Keep static/timetable deduplication unchanged: duplicate schedule records
-// with the same terminal and timestamp should still appear only once.
+// Timetable de-duplication remains relevant for metro, the only transport
+// mode that currently uses schedule-based arrivals in virtual boards.
 const duplicatedSchedules = JSON.parse(JSON.stringify(fixture.schedules));
-const duplicateFullTrip = duplicatedSchedules.BUS11.D1.weekday[0];
-duplicatedSchedules.BUS11.D1.weekday.push({
-  ...duplicateFullTrip,
-  original_trip_id: `${duplicateFullTrip.original_trip_id}-DUPLICATE`
+const duplicateMetroTrip = duplicatedSchedules.METRO1.D1.weekday[0];
+duplicatedSchedules.METRO1.D1.weekday.push({
+  ...duplicateMetroTrip,
+  original_trip_id: `${duplicateMetroTrip.original_trip_id}-DUPLICATE`
 });
 const duplicateStaticService = createDataContext({ ...fixture, schedules: duplicatedSchedules });
-const duplicateStaticBoard = duplicateStaticService.buildBoard([], '0100', now);
+const duplicateStaticBoard = duplicateStaticService.buildBoard([], '1', now);
 const deduplicatedStaticRoute = duplicateStaticBoard.routes.find(
-  route => route.route_id === 'BUS11' && route.direction_key === 'D1' && route.terminal_stop_id === '0102'
+  route => route.route_id === 'METRO1' && route.direction_key === 'D1'
 );
 assert.equal(
   deduplicatedStaticRoute.times.length,
   1,
-  'identical static timetable timestamps should continue to be deduplicated'
-);
-
-// A timetable course must not be listed at its own actual terminal. This
-// includes short-turn courses whose final populated stop_time is intermediate
-// in the full route pattern.
-const fallbackAtShortTurnTerminal = service.buildBoard([], '0101', now);
-assert.ok(
-  !fallbackAtShortTurnTerminal.routes.some(route => route.route_id === 'BUS11' && route.terminal_stop_id === '0101'),
-  'the short-turn fallback course should be hidden at its own terminal stop'
-);
-assert.ok(
-  fallbackAtShortTurnTerminal.routes.some(route => route.route_id === 'BUS11' && route.terminal_stop_id === '0102'),
-  'the full course should remain visible at the same stop when it continues beyond it'
+  'identical metro timetable timestamps in equivalent visible rows should continue to be deduplicated'
 );
 
 // API transport type mapping is based on the source's IDs: 2=tram, 4=trolley.
@@ -392,10 +359,6 @@ assert.ok(e186Realtime.routes.some(route => route.route_id === 'E186' && route.r
 
 // Regression coverage against the current GTFS snapshot: these routes are
 // raw GTFS trolleybus types but are public/display bus services in GTSofia.
-// The checked-in calendar is a rolling date window. Supply an explicit active
-// service set here so these route-mapping regressions do not silently stop
-// exercising timetable fallback when the fixture date moves outside that
-// generated window.
 const allLiveServiceIds = [...new Set(
   Object.values(directionsData)
     .flatMap(routeDirections => Object.values(routeDirections || {}))
@@ -453,8 +416,8 @@ assert.equal(bus59Realtime.direction_key, 'D3', 'A3461 must resolve to the regul
 assert.equal(bus59Realtime.terminal_stop_id, '0361', 'A0361 must resolve to the physical regular-course terminal');
 assert.equal(bus59Realtime.destination, 'пл. Мизия', 'bus 59 destination must retain the OSM terminal name');
 assert.ok(
-  !bus59Board.routes.some(route => route.route_id === 'A105' && route.direction_key === 'D3' && route.scheduled),
-  'the exact D3 fallback must be suppressed once CGM realtime has matched it'
+  bus59Board.routes.every(route => !route.scheduled),
+  'bus 59 should contain only RT predictions, with no scheduled surface arrivals'
 );
 
 const bus59DepotBoard = liveService.buildBoard([{
@@ -467,12 +430,8 @@ assert.ok(bus59DepotRealtime, 'bus 59 depot-bound course should also resolve fro
 assert.equal(bus59DepotRealtime.direction_key, 'D2', 'A4086 must resolve to the depot-bound GTFS direction D2');
 assert.equal(bus59DepotRealtime.terminal_stop_id, '0813', 'A0813 must resolve to the depot-side terminal');
 assert.ok(
-  bus59DepotBoard.routes.some(route => route.route_id === 'A105' && route.direction_key === 'D3' && route.scheduled),
-  'the regular-course fallback must remain when only the depot-bound course has realtime'
-);
-assert.ok(
-  !bus59DepotBoard.routes.some(route => route.route_id === 'A105' && route.direction_key === 'D2' && route.scheduled),
-  'the depot-bound fallback must be suppressed only when its exact shape has realtime'
+  bus59Board.routes.every(route => !route.scheduled) && bus59DepotBoard.routes.every(route => !route.scheduled),
+  'bus 59 must use only ЦГМ realtime predictions for both regular and depot-bound courses'
 );
 
 const bus59AtRegularTerminal = liveService.buildBoard([bus59RealtimeRow], '0361', now);
@@ -510,6 +469,85 @@ assert.ok(x9LozenetsRealtime, 'CGM line name Х9 must match GTFS route X9 toward
 assert.equal(x9LozenetsRealtime.direction_key, 'D1', 'route_ext_id A3647 must resolve X9 direction D1');
 assert.equal(x9LozenetsRealtime.terminal_stop_id, '0648', 'last_stop A0648 must resolve the Lozenets terminal');
 
+// Metro includes GTFS trips that originate on the previous service date and
+// reach the selected station after midnight (e.g. yesterday's 24:10 arrival).
+const metroNightFixture = JSON.parse(JSON.stringify(fixture));
+metroNightFixture.schedules.METRO1.D1 = {
+  weekday: [{
+    original_trip_id: 'METRO-NIGHT-PREVIOUS-DAY',
+    service_id: 'FRIDAY',
+    times: ['24:10:00', '24:18:00']
+  }],
+  weekend: [{
+    original_trip_id: 'METRO-NIGHT-CURRENT-DAY',
+    service_id: 'SATURDAY',
+    times: ['00:20:00', '00:28:00']
+  }]
+};
+metroNightFixture.calendar = {
+  dateTypes: {
+    '2027-01-01': 'weekday',
+    '2027-01-02': 'weekend'
+  },
+  serviceIdsByDate: {
+    '2027-01-01': ['FRIDAY'],
+    '2027-01-02': ['SATURDAY']
+  }
+};
+const metroNightService = createDataContext(metroNightFixture);
+const metroAfterMidnight = metroNightService.buildBoard(
+  [],
+  '1',
+  new Date('2027-01-02T00:05:00+02:00')
+);
+const metroNightTimes = metroAfterMidnight.routes
+  .filter(route => route.route_id === 'METRO1')
+  .flatMap(route => route.times.map(time => time.timestamp))
+  .sort((a, b) => a - b);
+assert.deepEqual(
+  metroNightTimes,
+  [
+    Date.parse('2027-01-02T00:10:00+02:00') / 1000,
+    Date.parse('2027-01-02T00:20:00+02:00') / 1000
+  ],
+  'the metro board should combine the previous service day’s 24:10 trip with today’s 00:20 trip'
+);
+
+// GTFS wall-clock times are converted with the offset at the actual arrival,
+// not the offset at local midnight. This protects both Sofia DST transition days.
+function assertMetroDstArrival(dateKey, dayType, nowValue, scheduleTime, expectedValue, serviceId) {
+  const dstFixture = JSON.parse(JSON.stringify(fixture));
+  dstFixture.schedules.METRO1.D1 = {
+    weekday: [],
+    weekend: [{
+      original_trip_id: `METRO-DST-${dateKey}`,
+      service_id: serviceId,
+      times: [scheduleTime, '08:08:00']
+    }]
+  };
+  dstFixture.calendar = {
+    dateTypes: { [dateKey]: dayType },
+    serviceIdsByDate: { [dateKey]: [serviceId] }
+  };
+  const dstService = createDataContext(dstFixture);
+  const dstBoard = dstService.buildBoard([], '1', new Date(nowValue));
+  const firstArrival = dstBoard.routes
+    .filter(route => route.route_id === 'METRO1')
+    .flatMap(route => route.times)
+    .sort((a, b) => a.timestamp - b.timestamp)[0];
+  assert.ok(firstArrival, `expected a metro timetable arrival on ${dateKey}`);
+  assert.equal(firstArrival.timestamp, Date.parse(expectedValue) / 1000, `local timetable time should convert correctly on ${dateKey}`);
+}
+
+assertMetroDstArrival(
+  '2027-03-28', 'weekend', '2027-03-28T07:00:00+03:00',
+  '08:00:00', '2027-03-28T08:00:00+03:00', 'SPRING'
+);
+assertMetroDstArrival(
+  '2027-10-31', 'weekend', '2027-10-31T07:00:00+02:00',
+  '08:00:00', '2027-10-31T08:00:00+02:00', 'AUTUMN'
+);
+
 // Metro never consumes the surface realtime source, even if a row is passed in.
 const metroBoard = service.buildBoard([{
   type: 1,
@@ -518,7 +556,7 @@ const metroBoard = service.buildBoard([{
   details: [{ t: 2 }]
 }], '1', now);
 assert.ok(metroBoard.routes.some(route => route.route_id === 'METRO1' && route.scheduled));
-assert.ok(metroBoard.routes.every(route => !route.realtime));
+assert.ok(metroBoard.routes.every(route => !route.realtime && route.scheduled));
 assert.equal(metroBoard.realtime_status, 'not_applicable');
 
-console.log('virtual-board-service: CGM realtime + GTFS fallback tests passed');
+console.log('virtual-board-service: ЦГМ realtime and metro timetable tests passed');

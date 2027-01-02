@@ -44,6 +44,16 @@ class CalendarTests(unittest.TestCase):
             "weekend",
         )
         self.assertEqual(
+            calendar_result["dateTypes"]["2026-09-21"],
+            "weekday",
+            "the previous service date must also have a schedule day type",
+        )
+        self.assertEqual(
+            calendar_result["serviceIdsByDate"]["2026-09-21"],
+            ["WD"],
+            "the previous service date must include its active GTFS services",
+        )
+        self.assertEqual(
             calendar_result["serviceIdsByDate"]["2026-09-22"],
             ["WE"],
         )
@@ -121,7 +131,12 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(
             calendar_result["serviceIdsByDate"]["2026-09-30"], ["A"]
         )
-        self.assertEqual(len(calendar_result["serviceIdsByDate"]), 10)
+        self.assertEqual(len(calendar_result["serviceIdsByDate"]), 11)
+        self.assertEqual(
+            calendar_result["serviceIdsByDate"]["2026-09-20"],
+            [],
+            "a calendar-dates-only feed must not invent service for a date without an active exception",
+        )
 
     def test_trip_is_not_written_to_both_schedules(self):
         directions = {

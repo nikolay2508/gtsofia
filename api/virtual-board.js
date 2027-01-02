@@ -249,8 +249,8 @@ module.exports = async function handler(req, res) {
       apiRows = await getVirtualTable(stopCode);
       realtimeStatus = apiRows.length ? 'ok' : 'empty';
     } catch (error) {
-      // A temporary upstream/session failure must not take the board offline.
-      // The service will return the static GTFS timetable for affected directions.
+      // A temporary upstream/session failure leaves the surface board empty;
+      // scheduled arrivals are reserved for metro, which has no RT feed here.
       realtimeStatus = 'unavailable';
       console.error('GTSofia virtual-table upstream request failed:', error?.message || error);
     }

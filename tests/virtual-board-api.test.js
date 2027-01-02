@@ -65,8 +65,8 @@ function makeResponse({ ok = true, status = 200, headers = {}, json = null } = {
     assert.equal(calls.length, 3, 'a valid session should avoid another landing-page request');
     assert.equal(calls[2].options.body, JSON.stringify({ stop: '0061' }));
 
-    // When ЦГМ is unavailable, the API must still return the GTFS timetable
-    // fallback rather than turning the entire virtual board into HTTP 502.
+    // When ЦГМ is unavailable, a surface board stays empty rather than
+    // substituting static timetable times.
     handler.__test.resetCaches();
     global.fetch = async () => { throw new Error('simulated upstream outage'); };
     console.error = () => {};
@@ -83,7 +83,8 @@ function makeResponse({ ok = true, status = 200, headers = {}, json = null } = {
     await handler(req, res);
     assert.equal(res.statusCode, 200);
     assert.equal(payload.realtime_status, 'unavailable');
-    assert.ok(Array.isArray(payload.routes), 'the board response should still contain a routes array for timetable fallback');
+    assert.deepEqual(payload.routes, [], 'surface boards must not fall back to GTFS timetable times');
+    assert.equal(payload.status, 'empty');
     assert.equal(res.headers['Cache-Control'], 'no-store, max-age=0');
 
     // Validate method and parameter errors remain explicit.

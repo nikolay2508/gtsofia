@@ -402,7 +402,7 @@
       return;
     }
 
-    // The API owns timetable selection, realtime/static merging, destination
+    // The API owns source selection (surface RT; metro timetable), destination
     // resolution, deduplication and ordering. The browser only renders rows.
     const rows = data.routes.filter(
       route => Array.isArray(route?.times) && route.times.length > 0
@@ -1194,8 +1194,13 @@
     stopMarkersById.clear();
     selectedStopMarker = null;
 
+    // A Canvas renderer avoids creating a separate SVG element for every stop.
+    // This is materially lighter with the several thousand stop markers used
+    // by the virtual-board map while retaining Leaflet hit-testing/tooltips.
     const renderer =
-      L.svg();
+      typeof L.canvas === "function"
+        ? L.canvas({ padding: 0.5 })
+        : L.svg();
 
     for (
       const stop

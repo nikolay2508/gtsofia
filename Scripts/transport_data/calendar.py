@@ -95,10 +95,11 @@ def build_calendar_context(
     """Return schedule day types plus a compact, full-range active-service index.
 
     The static schedule grouping remains limited to ``today..today+horizon``
-    for compatibility with the existing generator. ``serviceIdsByDate`` covers
-    today's date through the end of the feed's published service range, allowing
-    live boards to check a date in O(1) without storing or scanning hundreds of
-    thousands of raw calendar exception records.
+    for compatibility with the existing generator. ``dateTypes`` and
+    ``serviceIdsByDate`` also include yesterday, allowing the metro board to
+    recognize trips that belong to yesterday's service day but arrive after
+    midnight today. The active-service index then continues through the end of
+    the feed's published service range, without retaining raw calendar rows.
     """
     horizon_end = today + timedelta(days=horizon_days)
     calendar_config = calendar_config or {"dateOverrides": {}}
@@ -115,15 +116,17 @@ def build_calendar_context(
             relevant_dates.append(end_date)
 
     calendar_dates_by_date = defaultdict(list)
+    service_date_start = today - timedelta(days=1)
     for row in calendar_dates:
         service_id = normalize(row.get("service_id"))
         date_value = parse_date(row.get("date"))
         exception_type = normalize(row.get("exception_type"))
         if not service_id or date_value is None or exception_type not in {"1", "2"}:
             continue
+        if date_value >= service_date_start:
+            calendar_dates_by_date[gtfs_date_string(date_value)].append(dict(row))
         if date_value >= today:
             relevant_dates.append(date_value)
-        calendar_dates_by_date[gtfs_date_string(date_value)].append(dict(row))
 
     coverage_end = max(relevant_dates)
     date_types = {}
@@ -156,7 +159,7 @@ def build_calendar_context(
         )
         active_service_counts[service_id][bucket] += 1
 
-    current = today
+    current = service_date_start
     while current <= coverage_end:
         base_service_ids = {
             service_id
@@ -173,7 +176,8 @@ def build_calendar_context(
         # this window unchanged rather than pulling future-only services into
         # the generated timetable before the normal daily refresh.
         if current <= horizon_end:
-            # dateTypes is also consumed by live boards. Preserve explicit
+            # dateTypes is also consumed by live boards, including yesterday
+            # when a trip from that service day arrives after midnight. Preserve explicit
             # project overrides there, while matching the reference's
             # holiday-aware weekday/weekend decision by default.
             day_type = date_overrides.get(

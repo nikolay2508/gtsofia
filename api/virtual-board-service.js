@@ -8,8 +8,7 @@ const { buildStopIndexes, findPreferredStop } = require('../assets/js/stop-utils
 
 const SOFIA_TIME_ZONE = 'Europe/Sofia';
 const MAX_ARRIVALS_PER_LINE = 3;
-const MAX_STATIC_LOOKAHEAD_SECONDS = 2 * 60 * 60;
-const MAX_REALTIME_LOOKAHEAD_SECONDS = 4 * 60 * 60;
+const MAX_METRO_SCHEDULE_LOOKAHEAD_SECONDS = 2 * 60 * 60;
 
 // Values are the line-type IDs returned by ЦГМ's virtual-table endpoint.
 // Match them against GTSofia's already-normalized public transport types, not
@@ -141,10 +140,38 @@ function getSofiaOffsetMs(date) {
   return sign * (Number(match[2]) * 60 + Number(match[3] || 0)) * 60 * 1000;
 }
 
-function gtfsSecondsToTodayTimestamp(seconds, date) {
+function shiftSofiaCalendarDate(date, offsetDays) {
   const { year, month, day } = getSofiaDateParts(date);
-  const baseUtc = Date.UTC(year, month - 1, day);
-  return (baseUtc + Number(seconds) * 1000 - getSofiaOffsetMs(new Date(baseUtc))) / 1000;
+  // Use noon UTC so Intl formats the synthetic date as the same Sofia
+  // calendar day, regardless of the UTC offset or a DST transition.
+  return new Date(Date.UTC(year, month - 1, day + offsetDays, 12));
+}
+
+function gtfsSecondsToTimestamp(seconds, serviceDate) {
+  const value = Number(seconds);
+  if (!Number.isFinite(value)) return NaN;
+
+  const { year, month, day } = getSofiaDateParts(serviceDate);
+  if (![year, month, day].every(Number.isFinite)) return NaN;
+
+  // GTFS times are wall-clock seconds from the service day's local midnight.
+  // Let Date.UTC normalize values such as 24:10:00 into the next calendar day,
+  // then resolve that local wall time against Sofia's offset at the target
+  // instant (not the offset at midnight, which is wrong on DST-change days).
+  const wallClockAsUtc = Date.UTC(year, month - 1, day) + value * 1000;
+  let timestamp = wallClockAsUtc - getSofiaOffsetMs(new Date(wallClockAsUtc));
+
+  // Re-evaluate the offset at the resulting instant. This converges for normal
+  // times and selects the post-transition occurrence for an ambiguous autumn
+  // wall time. Non-existent spring wall times are normalized forward by the
+  // offset transition, consistent with common timezone-library behavior.
+  for (let iteration = 0; iteration < 3; iteration += 1) {
+    const corrected = wallClockAsUtc - getSofiaOffsetMs(new Date(timestamp));
+    if (corrected === timestamp) break;
+    timestamp = corrected;
+  }
+
+  return timestamp / 1000;
 }
 
 function getScheduleDayType(date, calendar = calendarData) {
@@ -211,8 +238,8 @@ function createDataContext(data = {}) {
 
   const { byId: stopById, byCode: stopByCode } = buildStopIndexes(stops);
 
-  // Index route directions by the stops they serve. The same index supports
-  // realtime direction matching and the unchanged GTFS timetable fallback.
+  // Index route directions by the stops they serve. Realtime direction
+  // matching uses this index for surface transport; metro uses its timetable.
   const directionsByStop = new Map();
   for (const route of routes) {
     const routeId = String(route?.route_id || '').trim();
@@ -470,8 +497,8 @@ function createDataContext(data = {}) {
     }
 
     // If ЦГМ's destination label is absent or differs from every GTFS/OSM stop
-    // alias, keep the former conservative fallback only when the stop + line
-    // + transport type identify a single GTFS direction unambiguously.
+    // alias, accept a conservative single-candidate match only when the stop,
+    // line and transport type identify one GTFS direction unambiguously.
     if (!destinationMatches.length) {
       if (directionsToResolve.length !== 1) return [];
       const only = directionsToResolve[0];
@@ -480,12 +507,12 @@ function createDataContext(data = {}) {
     }
 
     // Several route patterns can share the same real destination. Keep them
-    // together so realtime suppresses timetable fallback for each matching
-    // line/direction while mergeRoutes combines equivalent visible rows.
+    // together so mergeRoutes can combine equivalent visible rows without
+    // losing the source identity needed to avoid duplicate RT arrivals.
     // Prefer a true GTFS direction terminal when the same stop name also
     // occurs mid-route in another pattern (a common case with parallel or
-    // looping directions). Only fall back to intermediate-stop terminals
-    // when no full-pattern terminal matches ЦГМ's destination label.
+    // looping directions). Use intermediate-stop terminals only when no
+    // full-pattern terminal matches ЦГМ's destination label.
     const fullTerminalMatches = destinationMatches.filter(candidate => candidate.fullTerminalMatch);
     const terminalCandidates = fullTerminalMatches.length ? fullTerminalMatches : destinationMatches;
 
@@ -529,7 +556,7 @@ function createDataContext(data = {}) {
         if (!Number.isFinite(minutes) || minutes < 0) return null;
 
         const timestamp = nowTimestamp + minutes * 60;
-        if (timestamp < nowTimestamp || timestamp > nowTimestamp + MAX_REALTIME_LOOKAHEAD_SECONDS) return null;
+        if (!Number.isFinite(timestamp)) return null;
 
         return {
           timestamp,
@@ -550,7 +577,7 @@ function createDataContext(data = {}) {
 
       for (const resolved of resolvedDirections) {
         // Do not show a course at the stop where that exact full or partial
-        // course terminates. Keep this rule consistent with GTFS fallback.
+        // course terminates.
         if (stopIdsMatch(resolved.terminalStopId, selectedStopId)) continue;
 
         const destination = getDestinationName(
@@ -571,10 +598,7 @@ function createDataContext(data = {}) {
           realtime: true,
           scheduled: false,
           source: 'realtime',
-          times: apiTimes.map(time => ({
-            ...time,
-            direction_keys: [resolved.directionKey]
-          }))
+          times: apiTimes.map(time => ({ ...time }))
         });
       }
     }
@@ -582,26 +606,34 @@ function createDataContext(data = {}) {
     return result;
   }
 
-  // This GTFS fallback intentionally keeps its current short-turn behavior:
-  // the last populated stop_time in each scheduled trip is its actual terminal.
-  function getStaticArrivals(stopId, isMetro, now) {
-    const dayType = getScheduleDayType(now, calendar);
+  // Metro has no realtime feed in the current ЦГМ API, so its board is built
+  // exclusively from the GTFS timetable. Check both the current service date
+  // and the previous service date: trips at 24:xx belong to yesterday's
+  // service calendar while arriving after midnight today.
+  function getMetroScheduledArrivals(stopId, now) {
     const nowTimestamp = now.getTime() / 1000;
     const result = [];
     const serviceStatus = new Map();
     const candidates = directionsByStop.get(normalizeStopKey(stopId)) || [];
 
-    function serviceIsActive(serviceId) {
+    function serviceIsActive(serviceId, serviceDate) {
       const id = String(serviceId || '').trim();
       if (!id) return true;
-      if (!serviceStatus.has(id)) {
-        serviceStatus.set(id, isServiceActive(id, now, calendar));
+      const dateKey = getSofiaDateKey(serviceDate);
+      const cacheKey = `${dateKey}|${id}`;
+      if (!serviceStatus.has(cacheKey)) {
+        serviceStatus.set(cacheKey, isServiceActive(id, serviceDate, calendar));
       }
-      return serviceStatus.get(id);
+      return serviceStatus.get(cacheKey);
     }
 
+    const serviceDates = [
+      shiftSofiaCalendarDate(now, 0),
+      shiftSofiaCalendarDate(now, -1)
+    ];
+
     for (const candidate of candidates) {
-      if (candidate.routeIsMetro !== isMetro) continue;
+      if (!candidate.routeIsMetro) continue;
 
       const {
         routeId,
@@ -612,63 +644,58 @@ function createDataContext(data = {}) {
         daySchedules,
         meta
       } = candidate;
-      const dayRows = daySchedules?.[dayType];
-      if (!Array.isArray(dayRows)) continue;
 
-      for (const schedule of dayRows) {
-        const serviceId = String(schedule?.service_id || direction?.service_id || '').trim();
-        if (!serviceIsActive(serviceId)) continue;
+      for (const serviceDate of serviceDates) {
+        const dayType = getScheduleDayType(serviceDate, calendar);
+        const dayRows = daySchedules?.[dayType];
+        if (!Array.isArray(dayRows)) continue;
 
-        const seconds = parseGtfsTime(schedule?.times?.[stopIndex]);
-        if (seconds == null) continue;
+        for (const schedule of dayRows) {
+          const serviceId = String(schedule?.service_id || direction?.service_id || '').trim();
+          if (!serviceIsActive(serviceId, serviceDate)) continue;
 
-        const times = Array.isArray(schedule?.times) ? schedule.times : [];
-        let terminalIndex = -1;
-        for (let index = Math.min(times.length, pattern.length) - 1; index >= 0; index--) {
-          if (parseGtfsTime(times[index]) != null) {
-            terminalIndex = index;
-            break;
+          const seconds = parseGtfsTime(schedule?.times?.[stopIndex]);
+          if (seconds == null) continue;
+
+          const times = Array.isArray(schedule?.times) ? schedule.times : [];
+          let terminalIndex = -1;
+          for (let index = Math.min(times.length, pattern.length) - 1; index >= 0; index--) {
+            if (parseGtfsTime(times[index]) != null) {
+              terminalIndex = index;
+              break;
+            }
           }
-        }
-        if (terminalIndex < stopIndex) continue;
+          if (terminalIndex < stopIndex) continue;
 
-        const terminalStopId = String(pattern[terminalIndex] || '').trim();
-        if (!terminalStopId) continue;
+          const terminalStopId = String(pattern[terminalIndex] || '').trim();
+          if (!terminalStopId || stopIdsMatch(terminalStopId, stopId)) continue;
 
-        // A timetable trip is not an arrival at the stop where that trip ends.
-        // This also correctly handles real scheduled short-turn courses.
-        if (stopIdsMatch(terminalStopId, stopId)) continue;
+          const timestamp = gtfsSecondsToTimestamp(seconds, serviceDate);
+          if (!Number.isFinite(timestamp) || timestamp < nowTimestamp) continue;
+          if (timestamp > nowTimestamp + MAX_METRO_SCHEDULE_LOOKAHEAD_SECONDS) continue;
 
-        const timestamp = gtfsSecondsToTodayTimestamp(seconds, now);
-        if (timestamp < nowTimestamp) continue;
-        if (timestamp > nowTimestamp + MAX_STATIC_LOOKAHEAD_SECONDS) continue;
-
-        result.push({
-          route_id: routeId,
-          direction_key: directionKey,
-          direction_id: String(direction?.direction_id ?? '').trim(),
-          terminal_stop_id: terminalStopId,
-          destination: getDestinationName(
-            terminalStopId,
-            direction,
-            direction?.destination || direction?.headsign || terminalStopId
-          ),
-          route_ref: meta?.number || candidate.route.route_short_name || '—',
-          meta,
-          // A visible row can merge courses from more than one GTFS direction
-          // when they share the same destination. Keep the originating
-          // direction on each timetable time so the browser can suppress only
-          // fallback times belonging to directions for which RT was observed.
-          times: [{
-            timestamp,
-            delay: null,
+          result.push({
+            route_id: routeId,
+            direction_key: directionKey,
+            direction_id: String(direction?.direction_id ?? '').trim(),
+            terminal_stop_id: terminalStopId,
+            destination: getDestinationName(
+              terminalStopId,
+              direction,
+              direction?.destination || direction?.headsign || terminalStopId
+            ),
+            route_ref: meta?.number || candidate.route.route_short_name || '—',
+            meta,
+            times: [{
+              timestamp,
+              delay: null,
+              scheduled: true,
+              source: 'static'
+            }],
             scheduled: true,
-            source: 'static',
-            direction_keys: [directionKey]
-          }],
-          scheduled: true,
-          source: 'static'
-        });
+            source: 'static'
+          });
+        }
       }
     }
 
@@ -704,43 +731,28 @@ function createDataContext(data = {}) {
 
     return [...grouped.values()]
       .map(route => {
-        const seenRealtimeSources = new Map();
-        const seenStaticTimestamps = new Map();
-        const mergeDirectionKeys = (existingTime, duplicateTime) => {
-          const directionKeys = new Set([
-            ...(Array.isArray(existingTime?.direction_keys) ? existingTime.direction_keys : []),
-            ...(Array.isArray(duplicateTime?.direction_keys) ? duplicateTime.direction_keys : [])
-          ].map(value => String(value ?? '').trim()).filter(Boolean));
-
-          if (directionKeys.size) existingTime.direction_keys = [...directionKeys];
-        };
+        const seenRealtimeSources = new Set();
+        const seenScheduledTimestamps = new Set();
         const times = (route.times || [])
           .filter(time => time?.timestamp !== null && time?.timestamp !== undefined && Number.isFinite(Number(time.timestamp)))
           .sort((a, b) => Number(a.timestamp) - Number(b.timestamp))
           .filter(time => {
-            const timestamp = Number(time.timestamp);
-
-            if (time?.source === 'realtime') {
-              // The same ЦГМ detail may be attached to multiple matching GTFS
-              // directions before those directions are merged into one row.
-              // Deduplicate that exact source detail, not its timestamp:
-              // separate vehicles can legitimately both report t = 0.
-              if (time.sourceKey == null) return true;
-              if (seenRealtimeSources.has(time.sourceKey)) {
-                mergeDirectionKeys(seenRealtimeSources.get(time.sourceKey), time);
-                return false;
-              }
-              seenRealtimeSources.set(time.sourceKey, time);
+            if (time?.source === 'realtime' && time.sourceKey != null) {
+              // One ЦГМ row can resolve to multiple equivalent GTFS directions.
+              // Collapse only that repeated source detail, not equal timestamps:
+              // different vehicles can legitimately report the same t value.
+              if (seenRealtimeSources.has(time.sourceKey)) return false;
+              seenRealtimeSources.add(time.sourceKey);
               return true;
             }
 
-            // Keep the existing timetable behavior: identical static arrival
-            // timestamps in equivalent visible rows are still deduplicated.
-            if (seenStaticTimestamps.has(timestamp)) {
-              mergeDirectionKeys(seenStaticTimestamps.get(timestamp), time);
-              return false;
+            if (time?.source === 'static') {
+              // Static times are used only for metro. Deduplicate identical
+              // timetable arrivals that can appear in equivalent GTFS rows.
+              const timestamp = Number(time.timestamp);
+              if (seenScheduledTimestamps.has(timestamp)) return false;
+              seenScheduledTimestamps.add(timestamp);
             }
-            seenStaticTimestamps.set(timestamp, time);
             return true;
           })
           .slice(0, MAX_ARRIVALS_PER_LINE)
@@ -775,44 +787,21 @@ function createDataContext(data = {}) {
         status: 'empty',
         stop_code: rawCode,
         generated_at: Math.floor(now.getTime() / 1000),
-        realtime_directions: [],
         routes: []
       };
     }
 
     const metro = isMetroStop(rawCode);
-    const realtimeRoutes = metro ? [] : makeRealtimeArrivals(apiRows, selectedStopId, now);
-
-    // The timetable is a fallback per line + direction, not per individual
-    // course. As soon as the ЦГМ virtual table has any arrivals for that
-    // direction at this stop, do not mix scheduled times into that direction.
-    const realtimeDirectionKeys = new Set(
-      realtimeRoutes.map(route => `${route.route_id}|${route.direction_key}`)
-    );
-    const staticArrivals = getStaticArrivals(selectedStopId, metro, now).filter(route =>
-      !realtimeDirectionKeys.has(`${route.route_id}|${route.direction_key}`)
-    );
-
-    const routes = mergeRoutes([...realtimeRoutes, ...staticArrivals]);
-    const realtimeDirections = [...new Map(
-      realtimeRoutes.map(route => {
-        const routeId = String(route?.route_id || '').trim();
-        const directionKey = String(route?.direction_key || '').trim();
-        return routeId && directionKey
-          ? [`${routeId}|${directionKey}`, { route_id: routeId, direction_key: directionKey }]
-          : null;
-      }).filter(Boolean)
-    ).values()];
+    const arrivals = metro
+      ? getMetroScheduledArrivals(selectedStopId, now)
+      : makeRealtimeArrivals(apiRows, selectedStopId, now);
+    const routes = mergeRoutes(arrivals);
 
     return {
       status: routes.length ? 'ok' : 'empty',
       stop_code: rawCode,
       generated_at: Math.floor(now.getTime() / 1000),
       realtime_status: metro ? 'not_applicable' : (Array.isArray(apiRows) && apiRows.length ? 'ok' : 'empty'),
-      // This is intentionally separate from the visible route rows: mergeRoutes
-      // can combine several GTFS directions into one row when they share a
-      // terminal, but realtime coverage must remain direction-specific.
-      realtime_directions: realtimeDirections,
       routes
     };
   }
