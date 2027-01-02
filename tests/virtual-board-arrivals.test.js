@@ -85,8 +85,22 @@ const distantRealtimeMarkup = arrivalTimesHtml([
   { timestamp: now + 150 * 60, scheduled: false }
 ], now);
 assert.match(distantRealtimeMarkup, /vb-arrival-placeholder/, 'a first RT arrival more than 90 minutes away should render a placeholder');
-assert.match(distantRealtimeMarkup, />-</, 'the distant first RT arrival should be shown as a dash');
-assert.doesNotMatch(distantRealtimeMarkup, /vb-next-times|vb-next-time|data-arrival-timestamp/, 'the second and third arrivals should be hidden when the first is more than 90 minutes away');
+assert.equal((distantRealtimeMarkup.match(/>-<\//g) || []).length, 3, 'all three available distant RT arrivals should render as dashes');
+assert.equal((distantRealtimeMarkup.match(/vb-next-time-placeholder/g) || []).length, 2, 'the second and third distant RT arrivals should each have a placeholder');
+assert.doesNotMatch(distantRealtimeMarkup, /data-arrival-timestamp|data-tooltip/, 'distant RT placeholders should not expose the real times or tooltips');
+
+const twoDistantRealtimeMarkup = arrivalTimesHtml([
+  { timestamp: now + 95 * 60, scheduled: false },
+  { timestamp: now + 125 * 60, scheduled: false }
+], now);
+assert.equal((twoDistantRealtimeMarkup.match(/>-<\//g) || []).length, 2, 'two available distant RT arrivals should render as exactly two dashes');
+assert.equal((twoDistantRealtimeMarkup.match(/vb-next-time-placeholder/g) || []).length, 1, 'two available distant RT arrivals should render one secondary placeholder');
+
+const oneDistantRealtimeMarkup = arrivalTimesHtml([
+  { timestamp: now + 95 * 60, scheduled: false }
+], now);
+assert.equal((oneDistantRealtimeMarkup.match(/>-<\//g) || []).length, 1, 'one available distant RT arrival should render as exactly one dash');
+assert.doesNotMatch(oneDistantRealtimeMarkup, /vb-next-times|vb-next-time-placeholder/, 'one available distant RT arrival should not render secondary placeholders');
 
 const nearFirstRealtimeMarkup = arrivalTimesHtml([
   { timestamp: now + 30 * 60, scheduled: false },
