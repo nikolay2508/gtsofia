@@ -261,6 +261,84 @@
     );
   }
 
+  function arrivalTimesHtml(
+    arrivals,
+    nowSeconds = Date.now() / 1000
+  ) {
+    const firstArrival = arrivals?.[0];
+
+    if (!firstArrival) {
+      return "";
+    }
+
+    const firstTimestamp =
+      Number(firstArrival.timestamp);
+
+    const firstRealtimeArrivalIsDistant =
+      !firstArrival.scheduled
+      && Number.isFinite(firstTimestamp)
+      && firstTimestamp - nowSeconds > 90 * 60;
+
+    // When the nearest surface-transport RT prediction is more than 90
+    // minutes away, show only a placeholder for that first arrival. Metro
+    // timetable entries (scheduled=true) retain their normal presentation.
+    if (firstRealtimeArrivalIsDistant) {
+      return (
+        `<span class="vb-arrival-clock vb-arrival-placeholder"`
+        + ` aria-label="Следващото пристигане е след повече от 90 минути">`
+        + `-</span>`
+      );
+    }
+
+    const nextTimes =
+      arrivals
+        .slice(1)
+        .map(
+          time => {
+            const tooltip =
+              formatArrivalCountdown(
+                time.timestamp
+              );
+
+            const clock =
+              formatArrivalClock(
+                time.timestamp
+              );
+
+            return (
+              `<span class="vb-next-time"`
+              + ` tabindex="0"`
+              + ` data-arrival-timestamp="${time.timestamp}"`
+              + ` data-tooltip="${escapeHtml(
+                  tooltip
+                )}"`
+              + ` aria-label="${escapeHtml(
+                  tooltip
+                )}">`
+              + `${escapeHtml(clock)}`
+              + `</span>`
+            );
+          }
+        )
+        .join("");
+
+    return (
+      countdownHtml(
+        firstArrival,
+        !firstArrival.scheduled
+      )
+      + (
+        arrivals.length > 1
+          ? (
+            `<div class="vb-next-times">`
+            + `${nextTimes}`
+            + `</div>`
+          )
+          : ""
+      )
+    );
+  }
+
   async function fetchStaticJson(url) {
     const response = await fetch(url, {
       headers: { Accept: "application/json" },
@@ -431,38 +509,6 @@
           const arrivals =
             row.times;
 
-          const nextTimes =
-            arrivals
-              .slice(1)
-              .map(
-                time => {
-                  const tooltip =
-                    formatArrivalCountdown(
-                      time.timestamp
-                    );
-
-                  const clock =
-                    formatArrivalClock(
-                      time.timestamp
-                    );
-
-                  return (
-                    `<span class="vb-next-time"`
-                    + ` tabindex="0"`
-                    + ` data-arrival-timestamp="${time.timestamp}"`
-                    + ` data-tooltip="${escapeHtml(
-                        tooltip
-                      )}"`
-                    + ` aria-label="${escapeHtml(
-                        tooltip
-                      )}">`
-                    + `${escapeHtml(clock)}`
-                    + `</span>`
-                  );
-                }
-              )
-              .join("");
-
           return `
             <article class="vb-row">
               <div class="schedule-summary-route-row vb-route-row">
@@ -474,19 +520,7 @@
                 )}
               </div>
               <div class="vb-time-block">
-                ${countdownHtml(
-                  arrivals[0],
-                  !arrivals[0]?.scheduled
-                )}
-                ${
-                  arrivals.length > 1
-                    ? (
-                      `<div class="vb-next-times">`
-                      + `${nextTimes}`
-                      + `</div>`
-                    )
-                    : ""
-                }
+                ${arrivalTimesHtml(arrivals)}
               </div>
             </article>
           `;
@@ -1817,6 +1851,7 @@
   globalThis.__gtsofiaVirtualBoardTestInternals = {
     formatArrivalCountdown,
     countdownHtml,
+    arrivalTimesHtml,
     refreshIntervalMs: REFRESH_MS,
     startTimers,
     stopTimers,

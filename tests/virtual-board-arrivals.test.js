@@ -24,7 +24,8 @@ context.globalThis = context;
 vm.runInNewContext(source, context, { filename: sourcePath });
 const {
   formatArrivalCountdown,
-  countdownHtml
+  countdownHtml,
+  arrivalTimesHtml
 } = context.__gtsofiaVirtualBoardTestInternals;
 
 const now = 1_000;
@@ -69,6 +70,38 @@ assert.doesNotMatch(realtimeMarkup, /vb-arrival-calendar/, 'realtime arrivals sh
 
 const secondaryRealtimeMarkup = countdownHtml({ timestamp: 1_600, scheduled: false }, false);
 assert.doesNotMatch(secondaryRealtimeMarkup, /vb-arrival-live|vb-arrival-calendar/, 'subsequent times should have no source indicator');
+
+const exactlyNinetyMinutesMarkup = arrivalTimesHtml([
+  { timestamp: now + 90 * 60, scheduled: false },
+  { timestamp: now + 110 * 60, scheduled: false },
+  { timestamp: now + 130 * 60, scheduled: false }
+], now);
+assert.match(exactlyNinetyMinutesMarkup, /vb-arrival-minutes/, 'an RT arrival exactly 90 minutes away should remain visible');
+assert.match(exactlyNinetyMinutesMarkup, /vb-next-times/, 'subsequent RT times should remain visible when the first is exactly 90 minutes away');
+
+const distantRealtimeMarkup = arrivalTimesHtml([
+  { timestamp: now + 90 * 60 + 1, scheduled: false },
+  { timestamp: now + 120 * 60, scheduled: false },
+  { timestamp: now + 150 * 60, scheduled: false }
+], now);
+assert.match(distantRealtimeMarkup, /vb-arrival-placeholder/, 'a first RT arrival more than 90 minutes away should render a placeholder');
+assert.match(distantRealtimeMarkup, />-</, 'the distant first RT arrival should be shown as a dash');
+assert.doesNotMatch(distantRealtimeMarkup, /vb-next-times|vb-next-time|data-arrival-timestamp/, 'the second and third arrivals should be hidden when the first is more than 90 minutes away');
+
+const nearFirstRealtimeMarkup = arrivalTimesHtml([
+  { timestamp: now + 30 * 60, scheduled: false },
+  { timestamp: now + 120 * 60, scheduled: false },
+  { timestamp: now + 150 * 60, scheduled: false }
+], now);
+assert.match(nearFirstRealtimeMarkup, /vb-arrival-minutes/, 'a near first RT arrival should remain visible');
+assert.equal((nearFirstRealtimeMarkup.match(/class=\"vb-next-time\"/g) || []).length, 2, 'both later RT arrivals should remain visible when the first is within 90 minutes');
+
+const distantMetroMarkup = arrivalTimesHtml([
+  { timestamp: now + 120 * 60, scheduled: true },
+  { timestamp: now + 150 * 60, scheduled: true }
+], now);
+assert.match(distantMetroMarkup, /vb-arrival-calendar/, 'metro timetable arrivals should remain visible beyond 90 minutes');
+assert.match(distantMetroMarkup, /vb-next-times/, 'subsequent metro timetable arrivals should remain visible beyond 90 minutes');
 
 // The browser only renders the source flag from the API: realtime arrivals
 // use the live dot and metro timetable arrivals use the calendar icon.
