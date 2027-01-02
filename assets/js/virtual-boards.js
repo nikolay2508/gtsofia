@@ -262,56 +262,12 @@
   }
 
   function arrivalTimesHtml(
-    arrivals,
-    nowSeconds = Date.now() / 1000
+    arrivals
   ) {
     const firstArrival = arrivals?.[0];
 
     if (!firstArrival) {
       return "";
-    }
-
-    const firstTimestamp =
-      Number(firstArrival.timestamp);
-
-    const firstRealtimeArrivalIsDistant =
-      !firstArrival.scheduled
-      && Number.isFinite(firstTimestamp)
-      && firstTimestamp - nowSeconds > 90 * 60;
-
-    // When the nearest surface-transport RT prediction is more than 90
-    // minutes away, replace every available RT time with a dash while
-    // preserving the number of predictions. Metro timetable entries
-    // (scheduled=true) retain their normal presentation.
-    if (firstRealtimeArrivalIsDistant) {
-      const firstPlaceholderLabel = arrivals.length > 1
-        ? `Следващите ${arrivals.length} пристигания са след повече от 90 минути`
-        : "Следващото пристигане е след повече от 90 минути";
-
-      const additionalPlaceholders = arrivals
-        .slice(1)
-        .map(
-          () => (
-            `<span class="vb-next-time vb-next-time-placeholder"`
-            + ` aria-hidden="true">-</span>`
-          )
-        )
-        .join("");
-
-      return (
-        `<span class="vb-arrival-clock vb-arrival-placeholder"`
-        + ` aria-label="${escapeHtml(firstPlaceholderLabel)}">`
-        + `-</span>`
-        + (
-          additionalPlaceholders
-            ? (
-              `<div class="vb-next-times" aria-hidden="true">`
-              + `${additionalPlaceholders}`
-              + `</div>`
-            )
-            : ""
-        )
-      );
     }
 
     const nextTimes =

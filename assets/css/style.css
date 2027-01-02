@@ -1306,10 +1306,6 @@ VIRTUAL BOARDS
   outline: none;
 }
 
-.vb-next-times .vb-next-time-placeholder {
-  cursor: default;
-}
-
 .vb-next-times span::after {
   content: attr(data-tooltip);
   position: absolute;

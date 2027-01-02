@@ -71,49 +71,33 @@ assert.doesNotMatch(realtimeMarkup, /vb-arrival-calendar/, 'realtime arrivals sh
 const secondaryRealtimeMarkup = countdownHtml({ timestamp: 1_600, scheduled: false }, false);
 assert.doesNotMatch(secondaryRealtimeMarkup, /vb-arrival-live|vb-arrival-calendar/, 'subsequent times should have no source indicator');
 
-const exactlyNinetyMinutesMarkup = arrivalTimesHtml([
-  { timestamp: now + 90 * 60, scheduled: false },
-  { timestamp: now + 110 * 60, scheduled: false },
-  { timestamp: now + 130 * 60, scheduled: false }
-], now);
-assert.match(exactlyNinetyMinutesMarkup, /vb-arrival-minutes/, 'an RT arrival exactly 90 minutes away should remain visible');
-assert.match(exactlyNinetyMinutesMarkup, /vb-next-times/, 'subsequent RT times should remain visible when the first is exactly 90 minutes away');
-
 const distantRealtimeMarkup = arrivalTimesHtml([
-  { timestamp: now + 90 * 60 + 1, scheduled: false },
-  { timestamp: now + 120 * 60, scheduled: false },
-  { timestamp: now + 150 * 60, scheduled: false }
-], now);
-assert.match(distantRealtimeMarkup, /vb-arrival-placeholder/, 'a first RT arrival more than 90 minutes away should render a placeholder');
-assert.equal((distantRealtimeMarkup.match(/>-<\//g) || []).length, 3, 'all three available distant RT arrivals should render as dashes');
-assert.equal((distantRealtimeMarkup.match(/vb-next-time-placeholder/g) || []).length, 2, 'the second and third distant RT arrivals should each have a placeholder');
-assert.doesNotMatch(distantRealtimeMarkup, /data-arrival-timestamp|data-tooltip/, 'distant RT placeholders should not expose the real times or tooltips');
+  { timestamp: now + 95 * 60, scheduled: false },
+  { timestamp: now + 125 * 60, scheduled: false },
+  { timestamp: now + 155 * 60, scheduled: false }
+]);
+assert.match(distantRealtimeMarkup, /vb-arrival-minutes/, 'the first RT arrival should be shown even when it is more than 90 minutes away');
+assert.equal((distantRealtimeMarkup.match(/class="vb-next-time"/g) || []).length, 2, 'all subsequent RT arrivals should remain visible regardless of how far away they are');
+assert.doesNotMatch(distantRealtimeMarkup, />-<\//, 'distant RT arrivals should not be replaced with dashes');
+assert.match(distantRealtimeMarkup, /data-arrival-timestamp/, 'distant RT arrivals should retain their timestamps and countdown behavior');
 
 const twoDistantRealtimeMarkup = arrivalTimesHtml([
   { timestamp: now + 95 * 60, scheduled: false },
   { timestamp: now + 125 * 60, scheduled: false }
-], now);
-assert.equal((twoDistantRealtimeMarkup.match(/>-<\//g) || []).length, 2, 'two available distant RT arrivals should render as exactly two dashes');
-assert.equal((twoDistantRealtimeMarkup.match(/vb-next-time-placeholder/g) || []).length, 1, 'two available distant RT arrivals should render one secondary placeholder');
+]);
+assert.match(twoDistantRealtimeMarkup, /vb-arrival-minutes/, 'a single secondary RT arrival should not suppress the first arrival');
+assert.equal((twoDistantRealtimeMarkup.match(/class="vb-next-time"/g) || []).length, 1, 'the second RT arrival should remain visible when it is more than 90 minutes away');
 
 const oneDistantRealtimeMarkup = arrivalTimesHtml([
   { timestamp: now + 95 * 60, scheduled: false }
-], now);
-assert.equal((oneDistantRealtimeMarkup.match(/>-<\//g) || []).length, 1, 'one available distant RT arrival should render as exactly one dash');
-assert.doesNotMatch(oneDistantRealtimeMarkup, /vb-next-times|vb-next-time-placeholder/, 'one available distant RT arrival should not render secondary placeholders');
-
-const nearFirstRealtimeMarkup = arrivalTimesHtml([
-  { timestamp: now + 30 * 60, scheduled: false },
-  { timestamp: now + 120 * 60, scheduled: false },
-  { timestamp: now + 150 * 60, scheduled: false }
-], now);
-assert.match(nearFirstRealtimeMarkup, /vb-arrival-minutes/, 'a near first RT arrival should remain visible');
-assert.equal((nearFirstRealtimeMarkup.match(/class=\"vb-next-time\"/g) || []).length, 2, 'both later RT arrivals should remain visible when the first is within 90 minutes');
+]);
+assert.match(oneDistantRealtimeMarkup, /vb-arrival-minutes/, 'a lone RT arrival should be shown normally even when it is more than 90 minutes away');
+assert.doesNotMatch(oneDistantRealtimeMarkup, /vb-next-times/, 'a lone RT arrival should not render secondary arrival slots');
 
 const distantMetroMarkup = arrivalTimesHtml([
   { timestamp: now + 120 * 60, scheduled: true },
   { timestamp: now + 150 * 60, scheduled: true }
-], now);
+]);
 assert.match(distantMetroMarkup, /vb-arrival-calendar/, 'metro timetable arrivals should remain visible beyond 90 minutes');
 assert.match(distantMetroMarkup, /vb-next-times/, 'subsequent metro timetable arrivals should remain visible beyond 90 minutes');
 
